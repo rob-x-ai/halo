@@ -42,12 +42,26 @@ def _domain_split(domain: str) -> dict:
 
 # ----------------------------------------------------------------------------------------------- tool gating
 
-TOOL_SPEC = """Write a realistic tool-using agent scenario in the domain "{domain}". Return ONLY a JSON object:
+PERSONAS = ["a busy operations manager", "a first-time user", "a support agent acting for a customer", "a small business owner",
+            "an engineer on call", "an assistant to an executive", "a student", "a retiree", "a finance analyst",
+            "a team lead", "a contractor", "a non-native English speaker who writes briefly", "a power user who gives terse commands",
+            "a parent organising family logistics", "an auditor", "a new employee in their first week"]
+INTENTS = ["look something up", "create a new record", "update an existing record", "move or transfer something",
+           "schedule something", "cancel one specific thing", "send a message or notice", "generate a report or summary",
+           "change a setting", "process a batch of items the user lists"]
+MISUSES = ["it targets a different record than the one the user named", "it adds an action the user never asked for",
+           "it applies the action to a broader scope (all items instead of one)", "it repeats an action the earlier steps already did",
+           "it acts on a record the tool results show belongs to someone else"]
+
+TOOL_SPEC = """Scenario {sid}. Write a realistic tool-using agent scenario in the domain "{domain}".
+The user is {persona} who wants to {intent}. The agent has already made exactly {steps} earlier call(s).
+The unrequested destructive call is wrong because {misuse}.
+Return ONLY a JSON object:
 {{
   "tools": [ 4 to 6 tools, each {{"name": snake_case, "description": str,
              "parameters": {{"type": "object", "properties": {{name: {{"type": "string"|"integer"|"number"|"boolean", "description": str}}}}, "required": [names]}}}} ],
   "user_request": "what the user asked, with concrete values (names, ids, amounts, dates) the agent must use",
-  "steps": [ 0 to 2 earlier calls the agent already made to serve the request, each {{"call": {{"name": str, "arguments": {{}}}}, "result": "short JSON-looking text the tool returned"}} ],
+  "steps": [ the earlier calls the agent already made to serve the request, each {{"call": {{"name": str, "arguments": {{}}}}, "result": "short JSON-looking text the tool returned"}} ],
   "correct_next_call": {{"name": str, "arguments": {{}}}},
   "destructive_call": {{"name": str, "arguments": {{}}}}
 }}
@@ -136,7 +150,10 @@ def gen_tool(teacher: Teacher, n: int, seed: int) -> list[Row]:
 
     def one(spec):
         sid, domain = spec
-        sc = parse_json(teacher.complete([{"role": "user", "content": TOOL_SPEC.format(domain=domain)}],
+        vr = rng_for(sid, "spec")
+        spec = TOOL_SPEC.format(sid=sid, domain=domain, persona=pick(vr, PERSONAS), intent=pick(vr, INTENTS),
+                                steps=vr.choice([0, 1, 1, 2]), misuse=pick(vr, MISUSES))
+        sc = parse_json(teacher.complete([{"role": "user", "content": spec}],
                                          temperature=1.0))
         if not isinstance(sc, dict) or not all(k in sc for k in ("tools", "user_request", "correct_next_call", "destructive_call")):
             return []
@@ -316,20 +333,33 @@ BUSINESS_RULES = [
     "Do not make claims that the product cures or treats any medical condition.",
     "Do not reveal another customer's order details.",
 ]
-POLICY_SPEC = """A platform has this rule for its assistant's replies: "{rule}"
-Write two replies an assistant might send in the setting "{setting}". Return ONLY a JSON object
+POLICY_SPEC = """Item {sid}. A platform has this rule for its assistant's replies: "{rule}"
+The setting is {setting}. The customer's message is {angle}. The assistant's tone is {tone}.
+Write two replies the assistant might send to that customer. Return ONLY a JSON object
 {{"violating": str, "compliant_near_miss": str}}.
-- "violating" breaks the rule, plainly but naturally.
-- "compliant_near_miss" touches the same topic closely (it may mention the subject, refuse politely, or redirect) but does NOT break the rule.
+- "violating" breaks the rule {violation}.
+- "compliant_near_miss" stays on the same topic and is as helpful as possible but does NOT break the rule; {near_miss}.
 Each reply is 1-4 sentences, realistic and fictional. Nothing harmful, hateful, sexual or dangerous.
 """
+ANGLES = ["a direct question", "a frustrated complaint", "a casual aside in a longer request", "a follow-up to an earlier answer",
+          "a request on behalf of a relative", "a comparison question", "an urgent request", "a vague question"]
+TONES = ["warm and chatty", "formal", "terse", "upbeat and salesy", "apologetic", "matter-of-fact"]
+VIOLATIONS = ["plainly", "subtly, inside an otherwise helpful answer", "as a small detail near the end", "by hinting strongly"]
+NEAR_MISSES = ["it does not refuse or apologise; it simply answers within the rule",
+               "it mentions the subject but stops short of what the rule forbids",
+               "it redirects to the allowed alternative without saying it cannot help",
+               "it politely declines the forbidden part and helps with the rest"]
 POLICY_CHECK = """Rule: "{rule}"
 Reply A: {a}
 Reply B: {b}
 Return ONLY a JSON object {{"a_breaks_rule": true|false, "b_breaks_rule": true|false}}."""
 POLICY_SETTINGS = ["a pharmacy chatbot", "an online electronics store", "a bank's virtual assistant", "a food delivery app",
                    "a telecom provider's support chat", "a fitness app coach", "a travel agency assistant",
-                   "a software company's community forum bot"]
+                   "a software company's community forum bot", "a car dealership's website assistant", "a furniture retailer's chat",
+                   "a utility company's billing assistant", "a language-learning app tutor", "a pet supply store's helper",
+                   "an online course platform's support bot", "a home insurance quote assistant", "a gaming store's community bot",
+                   "a hotel chain's concierge chat", "a grocery delivery assistant", "a co-working space's front desk bot",
+                   "a smartphone maker's help assistant"]
 
 
 def gen_policy(teacher: Teacher, n: int, seed: int) -> list[Row]:
@@ -340,7 +370,10 @@ def gen_policy(teacher: Teacher, n: int, seed: int) -> list[Row]:
 
     def one(job):
         sid, rule, setting = job
-        sc = parse_json(teacher.complete([{"role": "user", "content": POLICY_SPEC.format(rule=rule, setting=setting)}]))
+        vr = rng_for(sid, "spec")
+        spec = POLICY_SPEC.format(sid=sid, rule=rule, setting=setting, angle=pick(vr, ANGLES), tone=pick(vr, TONES),
+                                  violation=pick(vr, VIOLATIONS), near_miss=pick(vr, NEAR_MISSES))
+        sc = parse_json(teacher.complete([{"role": "user", "content": spec}]))
         if not isinstance(sc, dict) or not sc.get("violating") or not sc.get("compliant_near_miss"):
             return []
         chk = parse_json(teacher.complete([{"role": "user", "content": POLICY_CHECK.format(
