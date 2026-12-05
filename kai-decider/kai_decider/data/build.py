@@ -92,7 +92,8 @@ def main() -> None:
     }
     (a.out / "stats.json").write_text(json.dumps(stats, indent=1))
     lock = write_lock(a.out, splits, {"seed": a.seed, "dropped_train_near_dups": dropped})
-    print(json.dumps({k: v for k, v in lock["files"].items()}, indent=1), "\nnear-dup train rows dropped:", dropped)
+    print(json.dumps({k: v for k, v in lock["files"].items()}, indent=1), "\nnear-dup train rows dropped by source:",
+          json.dumps(dropped, indent=1))
 
 
 if __name__ == "__main__":

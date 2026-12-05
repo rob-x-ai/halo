@@ -52,9 +52,13 @@ pplx_image = _with_code(modal.Image.debian_slim(python_version="3.12").pip_insta
 MODELS = {
     # which: (scorer, model id, image)
     "glimmer-base": ("hf", "meta-models/Muse-Glimmer-30B", "hf"),
+    "strands-v2-e2b": ("strands", "StrandsAgents/strands-decider-E2B-gemma4-v2-2611", "strands"),
     "strands-v2-e4b": ("strands", "StrandsAgents/strands-decider-E4B-gemma4-v2-2611", "strands"),
+    "strands-v2-12b": ("strands", "StrandsAgents/strands-decider-12B-gemma4-v2-2611", "strands"),
+    "strands-v2-26b-a4b": ("strands", "StrandsAgents/strands-decider-26B-A4B-gemma4-v2-2611", "strands"),
     "strands-v2-31b": ("strands", "StrandsAgents/strands-decider-31B-gemma4-v2-2611", "strands"),
     "strands-v1-26b-a4b": ("strands", "StrandsAgents/strands-decider-26B-A4B-gemma4-v1-2610", "strands"),
+    "strands-v1-2b-qwen35": ("strands", "StrandsAgents/strands-decider-2B-qwen3.5-v1-2610", "strands"),
     "pplx-v1.3": ("pplx", "perplexity-ai/pplx-decider-v1.3", "pplx"),
 }
 
@@ -108,13 +112,29 @@ def eval_general(model: str, out: str, limit: int | None) -> str:
     return p.stdout.strip().splitlines()[-1]
 
 
+@app.function(image=hf_image, **KW)
+def eval_external(model: str, seed: int, out: str, limit: int | None) -> str:
+    cmd = [sys.executable, "-m", "kai_decider.eval.external", "--print", PRINT, "--model", model, "--seed", str(seed),
+           "--out", f"/results/{out}"]
+    if limit:
+        cmd += ["--limit", str(limit)]
+    p = subprocess.run(cmd, cwd="/root/kai", capture_output=True, text=True)
+    print(p.stderr[-4000:], file=sys.stderr)
+    results.commit()
+    hf_cache.commit()
+    if p.returncode:
+        raise RuntimeError(f"external eval failed ({p.returncode}): {p.stderr[-2000:]}")
+    return p.stdout.strip().splitlines()[-1]
+
+
 FN = {"hf": eval_hf, "strands": eval_strands, "pplx": eval_pplx}
 
 
 @app.local_entrypoint()
 def main(which: str = "glimmer-base", seed: int = 0, limit: int = 0, latency: int = 100, model: str = "",
-         fit_t: bool = False, general: bool = False):
-    """--general runs the regression check (IFEval + MMLU) instead of the decision eval; --limit caps IFEval."""
+         fit_t: bool = False, general: bool = False, external: bool = False):
+    """--general runs the regression check (IFEval + MMLU), --external the Typed Decisions benchmark, instead of the
+    decision eval; --limit caps IFEval prompts or Typed Decisions cases."""
     if which == "all-baselines":
         names = [k for k in MODELS]
     elif which == "custom":
@@ -128,6 +148,11 @@ def main(which: str = "glimmer-base", seed: int = 0, limit: int = 0, latency: in
         else:
             scorer, mid, img = MODELS[name]
         label = Path(model).name if name == "custom" else name
+        if external:
+            if scorer != "hf":
+                raise SystemExit(f"{name}: Typed Decisions runs through the hf scorer here; Strands posts its own")
+            calls.append((name, eval_external.spawn(mid, seed, f"typed-decisions-{label}-s{seed}.json", limit or None)))
+            continue
         if general:
             if scorer != "hf":
                 raise SystemExit(f"{name}: the regression check runs on chat models only (hf scorer)")

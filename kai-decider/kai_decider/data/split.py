@@ -99,18 +99,19 @@ def assign(rows: list[Row], test_share: float, calib_share_of_eval: float) -> di
     return out
 
 
-def drop_train_overlap(splits: dict[str, list[Row]]) -> tuple[list[Row], int]:
+def drop_train_overlap(splits: dict[str, list[Row]]) -> tuple[list[Row], dict[str, int]]:
+    """Train rows that are exact or near duplicates of an eval row, dropped; returns the kept rows and drops per source."""
     idx = NearDupIndex()
     for name in ("test", "calib"):
         for r in splits[name]:
             idx.add(dedup_text(r))
-    kept, dropped = [], 0
+    kept, dropped = [], Counter()
     for r in splits["train"]:
         if idx.hits(dedup_text(r)):
-            dropped += 1
+            dropped[r.source] += 1
         else:
             kept.append(r)
-    return kept, dropped
+    return kept, dict(dropped)
 
 
 def class_key(r: Row) -> str:
