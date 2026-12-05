@@ -86,7 +86,8 @@ def model_card(data: Path, print_path: Path, config: Path, seed: int, release: P
                    gpu_type=raw["halo"]["gpu_type"])
 
 
-def gguf_card(data: Path, print_path: Path, release: Path) -> str:
+def gguf_card(data: Path, print_path: Path, release: Path, model_release: Path) -> str:
+    """The GGUF repo's card; the temperatures its files carry are those of the safetensors release's decision.json."""
     pc = load_print(print_path)
     raw = yaml.safe_load(Path(print_path).read_text())
     files = [{"name": p.name, "quant": p.stem.rsplit("-", 1)[-1], "size": f"{p.stat().st_size / 1e9:.1f} GB"}
@@ -94,7 +95,7 @@ def gguf_card(data: Path, print_path: Path, release: Path) -> str:
     if not files:
         raise SystemExit(f"no GGUF in {release}")
     return _render("gguf-card.jinja", d=disclosures(data), name=pc.name, repo=raw["output"]["hf_repo"],
-                   base=pc.hub_id, temperatures=_temperatures(release), files=files, ollama=OLLAMA,
+                   base=pc.hub_id, temperatures=_temperatures(model_release), files=files, ollama=OLLAMA,
                    llama_cpp=LLAMA_CPP)
 
 
@@ -105,12 +106,14 @@ def main() -> None:
     ap.add_argument("--config", type=Path, required=True, help="the Halo training config")
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--model-dir", type=Path, help="the safetensors release folder (with decision.json)")
-    ap.add_argument("--gguf-dir", type=Path, help="the GGUF release folder (with decision.json)")
+    ap.add_argument("--gguf-dir", type=Path, help="the GGUF release folder (needs --model-dir for the temperatures)")
     a = ap.parse_args()
+    if a.gguf_dir and not a.model_dir:
+        ap.error("--gguf-dir needs --model-dir: the GGUFs carry the safetensors release's temperatures")
     if a.model_dir:
         (a.model_dir / "README.md").write_text(model_card(a.data, a.print_path, a.config, a.seed, a.model_dir))
     if a.gguf_dir:
-        (a.gguf_dir / "README.md").write_text(gguf_card(a.data, a.print_path, a.gguf_dir))
+        (a.gguf_dir / "README.md").write_text(gguf_card(a.data, a.print_path, a.gguf_dir, a.model_dir))
     if not (a.model_dir or a.gguf_dir):
         print(json.dumps(disclosures(a.data), indent=1, ensure_ascii=False))
 
