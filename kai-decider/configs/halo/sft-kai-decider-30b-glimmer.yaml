@@ -43,7 +43,7 @@ weight_decay: 0.0
 seed: 0
 
 # --- Sequence Length & Packing ---
-max_length: 8192                      # kai: v1 export p95 849 tokens, max 8,126 (longer rows dropped at export)
+max_length: 8192                      # kai: v2 export p95 936 tokens, max 8,166 (longer rows dropped at export)
 packing: true                         # kai: isolation verified for muse_glimmer (model page, Packing)
 
 # --- Output ---
