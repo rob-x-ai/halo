@@ -16,6 +16,7 @@ import json
 import random
 from pathlib import Path
 
+from ..render import typed_options
 from ..schema import Row, stable_int, validate
 from . import tool_gating as tg
 from .common import compact_json, pick, rng_for
@@ -440,7 +441,6 @@ TYPED_HELDOUT = {"wine lot quality grading", "zoo animal enclosure transfer plan
                  "film festival submission screening", "seed bank accession review"}
 TYPED_VIEWPOINTS = ["the intake reviewer who sees each case first", "a senior approver who signs off on cases",
                     "an operations lead planning this week's work", "a quality and compliance checker"]
-BARE_NOUL = {"true": "The statement is true.", "false": "The statement is false."}  # what a criteria-less claim renders as
 
 TYPED_SPEC = """Schema {sid}. Design the decision questions a reviewer answers about every case in this workflow:
 "{workflow}", from the point of view of {viewpoint}.
@@ -565,16 +565,6 @@ def _typed_spec_ok(sc, slots) -> list[dict] | None:
     return qs
 
 
-def _typed_options(q: dict) -> tuple[list[str], list[str]]:
-    """(answer keys, rendered options) in the shape the Typed Decisions adapter renders: levels as their own text,
-    keyed options and claims as "key: description"."""
-    if q["type"] == "score":
-        return [str(i) for i in range(len(q["criteria"]))], list(q["criteria"])
-    crit = q["criteria"] or BARE_NOUL
-    keys = ["true", "false"] if q["type"] == "noul" else list(crit)
-    return keys, [f"{k}: {crit[k]}" for k in keys]
-
-
 def _blind_key(q: dict, v) -> str | None:
     if q["type"] == "noul":
         if isinstance(v, bool):
@@ -619,7 +609,7 @@ def gen_typed(teacher: Teacher, n: int, seed: int, style: str = "json") -> list[
         want = {}
         qa = []
         for q in qs:
-            keys, opts = _typed_options(q)
+            keys, opts = typed_options(q)
             a = rng.randrange(len(keys))
             want[q["id"]] = a
             if q["type"] == "score":
@@ -654,7 +644,7 @@ def gen_typed(teacher: Teacher, n: int, seed: int, style: str = "json") -> list[
             return []
         blind_q = []
         for q in qs:
-            keys, opts = _typed_options(q)
+            keys, opts = typed_options(q)
             if q["type"] == "score":
                 blind_q.append(f'- {q["id"]} (score): {q["instructions"]}\n  levels: ' +
                                "; ".join(f"{i} = {o}" for i, o in enumerate(opts)))
@@ -674,7 +664,7 @@ def gen_typed(teacher: Teacher, n: int, seed: int, style: str = "json") -> list[
             meta.update({"force_split": "test", "unseen_workflow": True})
         rows = []
         for q in qs:
-            keys, opts = _typed_options(q)
+            keys, opts = typed_options(q)
             if _blind_key(q, chk.get(q["id"])) != keys[want[q["id"]]]:
                 continue
             rows.append(Row(id=f"{cid}/{q['id']}", family="typed", subtask=f"typed_{q['type']}", state=state,

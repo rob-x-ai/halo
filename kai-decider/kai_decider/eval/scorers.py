@@ -109,7 +109,8 @@ def _request(row: Row, seed: int) -> tuple[dict[str, Any], list[int]]:
     perm = permutation(row, seed)
     so = row.meta.get("so")
     if so:  # a System One benchmark question goes in its native typed form
-        return {"state": row.state, "questions": {"q": so["question"]}}, perm
+        state = row.state if so.get("state") is None else so["state"]
+        return {"state": state, "questions": {"q": so["question"]}}, perm
     shown = [row.options[i] for i in perm]
     req = {"state": row.state, "questions": {"q": {"type": "choice", "instructions": row.question,
                                                    "criteria": {o: None for o in shown}}}}
@@ -215,4 +216,63 @@ class PplxScorer:
         out = []
         for r in rows:
             t0 = time.perf_counter(); _fits_or_uniform(self._one, r, seed, []); out.append((time.perf_counter() - t0) * 1000)
+        return out
+
+
+class PipelineScorer:
+    """A model through transformers' `pipeline("decision")`, as its users run it: with the decision.json and
+    decision_template.jinja of its repo, or transformers' generic prompt for a model without them."""
+
+    returns = "probs"
+
+    def __init__(self, model_id: str, device: str = "cuda"):
+        import torch
+        import transformers
+
+        self.over_window: list[str] = []
+        self.pipe = transformers.pipeline("decision", model=model_id, dtype=torch.bfloat16, device_map=device)
+
+    def _one(self, row: Row, seed: int) -> np.ndarray:
+        req, perm = _request(row, seed)
+        return _answer_probs(row, self.pipe(req)["q"], perm)
+
+    def score(self, rows: list[Row], seed: int) -> list[np.ndarray]:
+        return [self._one(r, seed) for r in rows]
+
+    def latency_ms(self, rows: list[Row], seed: int = 0) -> list[float]:
+        out = []
+        for r in rows:
+            t0 = time.perf_counter(); self._one(r, seed); out.append((time.perf_counter() - t0) * 1000)
+        return out
+
+
+class SystemOneHTTPScorer:
+    """Any server of POST /v1/systemone (Ollama, llama-server, transformers serve, vLLM), sent the request as is."""
+
+    returns = "probs"
+
+    def __init__(self, url: str, model: str, timeout: float = 600.0):
+        self.url, self.model, self.timeout = url, model, timeout
+        self.over_window: list[str] = []
+
+    def _post(self, req: dict) -> dict:
+        import json
+        import urllib.request
+
+        body = json.dumps({"model": self.model, **req}).encode()
+        r = urllib.request.Request(self.url, data=body, headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(r, timeout=self.timeout) as resp:
+            return json.loads(resp.read())
+
+    def _one(self, row: Row, seed: int) -> np.ndarray:
+        req, perm = _request(row, seed)
+        return _answer_probs(row, self._post(req)["answers"]["q"], perm)
+
+    def score(self, rows: list[Row], seed: int) -> list[np.ndarray]:
+        return [self._one(r, seed) for r in rows]
+
+    def latency_ms(self, rows: list[Row], seed: int = 0) -> list[float]:
+        out = []
+        for r in rows:
+            t0 = time.perf_counter(); self._one(r, seed); out.append((time.perf_counter() - t0) * 1000)
         return out

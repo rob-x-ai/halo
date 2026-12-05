@@ -2,7 +2,7 @@
 published decider's own runtime, with each benchmark's own metric.
 
     python -m kai_decider.eval.systemone --bench opendecisions --print prints/kai-decider-30b-glimmer.yaml \
-        --model <hub id or path> [--scorer hf|strands|pplx] --seed 0 --out out.json
+        --model <hub id or path> [--scorer hf|pipeline|http|strands|pplx] [--url ...] --seed 0 --out out.json
 
 Benchmarks, each pinned to a revision. All are evaluation only: no item of any of them is in the training data.
 - typed-decisions  LocalLLaMA/typed-decisions, test: 400 cases, 2,000 questions, soft gold; the leaderboard's metrics
@@ -17,7 +17,8 @@ Benchmarks, each pinned to a revision. All are evaluation only: no item of any o
 
 A question becomes one Row. Choice options and claims render as "key: description" and score levels as their own
 text, in order and never shuffled: the rendering of the typed training rows. A print's scorer reads the option
-letters; a published decider (--scorer strands|pplx) gets the question in its native typed form.
+letters; the standard runtimes (--scorer pipeline: transformers' decision pipeline, --scorer http: any /v1/systemone
+server such as Ollama) and the published deciders (--scorer strands|pplx) get the question in its native typed form.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from pathlib import Path
 import numpy as np
 
 from ..prints import load_print
+from ..render import content_text, state_text, typed_options
 from ..schema import LETTERS, Row, permutation
 from .external import leaderboard_metrics
 from .metrics import softmax
@@ -45,7 +47,6 @@ PINS = {
     "decisionpivot": ("startlux-models/DecisionPivot", "3e3854f18f7aa27c9f9140a2ce35bd1dd470e02a"),
     "bev": ("avbiswas/bev-decision", "11ed9b5b879e7f9524e7c89c1037d498c54206f0"),
 }
-BARE_NOUL = {"true": "The statement is true.", "false": "The statement is false."}
 CACHE = Path.home() / ".cache" / "kai-decider-bench"
 DP_REFERENCE_CAP = 200
 BEV_N = 4000
@@ -60,38 +61,37 @@ def _truth(v) -> str | None:
 
 def so_row(iid: str, bench: str, sub: str, state, q: dict, gold, *, order: list[str] | None = None,
            group: str | None = None, dist: dict | None = None, extra: dict | None = None) -> Row:
-    """One typed question as a Row; meta["so"] keeps the native question and its answer keys."""
+    """One typed question as a Row, rendered as the decision runtimes render it. meta["so"] keeps the question in the
+    System One form a runtime is sent (claim criteria under "true"/"false", choice options in `order`), the raw state
+    when it is not text, and the answer keys."""
     qtype, crit = q["type"], q.get("criteria")
     if qtype == "noul":
-        c = BARE_NOUL
-        if isinstance(crit, dict):
-            m = {_truth(k): v for k, v in crit.items()}
-            if m.get("true") and m.get("false"):
-                c = {"true": m["true"], "false": m["false"]}
-        keys = ["true", "false"]
-        opts = [f"true: {c['true']}", f"false: {c['false']}"]
+        m = {_truth(k): v for k, v in crit.items()} if isinstance(crit, dict) else {}
+        crit = {k: m[k] for k in ("true", "false") if m.get(k)} or None
         g = _truth(gold)
-        d = None if dist is None else [float(dist.get(k, dist.get({"true": "yes", "false": "no"}[k], 0.0))) for k in keys]
+        d = None if dist is None else [float(dist.get(k, dist.get({"true": "yes", "false": "no"}[k], 0.0)))
+                                       for k in ("true", "false")]
     elif qtype == "score":
-        levels = crit if isinstance(crit, list) else list((crit or {}).values())
-        keys = [str(i) for i in range(len(levels))]
-        opts = [str(x) for x in levels]
+        crit = crit if isinstance(crit, list) else list((crit or {}).values())
         g = None if gold is None else str(int(gold))
-        d = None if dist is None else [float(dist.get(k, 0.0)) for k in keys]
+        d = None if dist is None else [float(dist.get(str(i), 0.0)) for i in range(len(crit))]
     else:
-        keys = [k for k in (order or list(crit)) if k in crit] if isinstance(crit, dict) else list(order or crit)
-        opts = [f"{k}: {crit[k]}" if isinstance(crit, dict) and crit.get(k) else str(k) for k in keys]
+        if isinstance(crit, dict):
+            crit = {k: crit[k] for k in (order or list(crit)) if k in crit}
+        else:
+            crit = {str(k): None for k in (order or crit)}
         g = None if gold is None else str(gold)
-        d = None if dist is None else [float(dist.get(k, 0.0)) for k in keys]
+        d = None if dist is None else [float(dist.get(k, 0.0)) for k in crit]
+    nq = {"type": qtype, "instructions": q.get("instructions") or iid, **({"criteria": crit} if crit else {})}
+    keys, opts = typed_options(nq)
     if d is not None and sum(d) > 0:
         d = [x / sum(d) for x in d]
-    state_s = state if isinstance(state, str) else json.dumps(state, indent=1, ensure_ascii=False)
     ans = keys.index(g) if g in keys else (int(np.argmax(d)) if d else 0)
-    return Row(id=iid, family=f"so_{qtype}", subtask=sub, state=state_s, question=str(q.get("instructions", "")),
+    return Row(id=iid, family=f"so_{qtype}", subtask=sub, state=state_text(state), question=content_text(nq["instructions"]),
                options=opts, answer=ans, group=group or iid, source=bench, license="", label_method="gold",
                ordinal=qtype == "score", label_dist=d,
-               meta={"so": {"question": {k: v for k, v in q.items() if k in ("type", "instructions", "criteria")},
-                            "keys": keys}, "gold_key": keys[ans], **(extra or {})})
+               meta={"so": {"question": nq, "keys": keys, "state": None if isinstance(state, str) else state},
+                     "gold_key": keys[ans], **(extra or {})})
 
 
 # ----------------------------------------------------------------------------------------------- loaders
@@ -285,7 +285,10 @@ def main() -> None:
     ap.add_argument("--bench", choices=list(LOADERS), required=True)
     ap.add_argument("--print", dest="print_path", required=True)
     ap.add_argument("--model", required=True)
-    ap.add_argument("--scorer", choices=["hf", "strands", "pplx"], default="hf")
+    ap.add_argument("--scorer", choices=["hf", "pipeline", "http", "strands", "pplx"], default="hf",
+                    help="hf: our letter readout; pipeline: transformers' decision pipeline on --model; http: a "
+                         "/v1/systemone server at --url serving --model (Ollama, llama-server, transformers serve)")
+    ap.add_argument("--url", default="http://127.0.0.1:11434/v1/systemone")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--temperature", type=float, default=None)
     ap.add_argument("--limit", type=int, default=None, help="items, for a quick check (bev: the sample size)")
@@ -302,7 +305,8 @@ def main() -> None:
         scorer = scorers.HFCausalScorer(a.model, pc)
         t = read_temperature(a.model, a.temperature)
     else:
-        scorer = scorers.StrandsScorer(a.model) if a.scorer == "strands" else scorers.PplxScorer(a.model)
+        scorer = {"pipeline": lambda: scorers.PipelineScorer(a.model), "http": lambda: scorers.SystemOneHTTPScorer(a.url, a.model),
+                  "strands": lambda: scorers.StrandsScorer(a.model), "pplx": lambda: scorers.PplxScorer(a.model)}[a.scorer]()
         t = None
     t0 = time.time()
     raw = scorer.score(rows, a.seed)

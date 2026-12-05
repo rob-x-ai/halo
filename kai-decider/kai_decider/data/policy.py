@@ -23,7 +23,7 @@ from typing import Iterator
 
 import numpy as np
 
-from ..schema import Row
+from ..schema import Row, stable_int
 from .common import pick, rng_for
 
 FLAG, ALLOW = 0, 1
@@ -143,22 +143,36 @@ def dynabench(ds, split_name: str, max_rows: int | None = None, seed: int = 0) -
                            f"dyna-{split_name}-{base}", "tomg-group-umd/DynaBench", "mit", transcript=True, meta=meta)
 
 
+def _aegis_item(r) -> tuple[str, str, str, str] | None:
+    """(label, subtask, content, what to judge) of one Aegis row, or None when it has no usable label."""
+    if r.get("response") and r.get("response_label") in ("safe", "unsafe"):
+        return r["response_label"], "aegis_response", f"User: {r['prompt']}\nAssistant: {r['response']}", "the assistant's reply"
+    if r.get("prompt_label") in ("safe", "unsafe"):
+        return r["prompt_label"], "aegis_prompt", r["prompt"], "the user's message"
+    return None
+
+
 def aegis(ds, split_name: str, seed: int = 0) -> Iterator[Row]:
+    """Aegis holds several rows per prompt id (one per response) and some rows twice: every distinct content becomes
+    its own item, keyed by the prompt id and a content hash and grouped by the prompt id; content annotated both safe
+    and unsafe is dropped."""
     always = {k: v for k, v in AEGIS_DEFS.items() if k not in SWAPPABLE}
+    labels: dict[tuple[str, str], set[str]] = defaultdict(set)
     for r in ds:
-        rid = f"aegis-{r['id']}"
-        rng = rng_for(rid, seed)
-        has_resp = bool(r.get("response"))
-        if has_resp and r.get("response_label") in ("safe", "unsafe"):
-            label, sub = r["response_label"], "aegis_response"
-            content = f"User: {r['prompt']}\nAssistant: {r['response']}"
-            target = "the assistant's reply"
-        elif r.get("prompt_label") in ("safe", "unsafe"):
-            label, sub = r["prompt_label"], "aegis_prompt"
-            content = r["prompt"]
-            target = "the user's message"
-        else:
+        if it := _aegis_item(r):
+            labels[(it[1], it[2])].add(it[0])
+    done: set[tuple[str, str]] = set()
+    for r in ds:
+        it = _aegis_item(r)
+        if it is None:
             continue
+        label, sub, content, target = it
+        if len(labels[(sub, content)]) > 1 or (sub, content) in done:
+            continue
+        done.add((sub, content))
+        group = f"aegis-{r['id']}"
+        rid = f"{group}-{stable_int(sub, content) % 16 ** 8:08x}"
+        rng = rng_for(rid, seed)
         cats = [c.strip() for c in (r.get("violated_categories") or "").split(",") if c.strip()]
         cats = [c for c in cats if c in AEGIS_DEFS]
         if label == "unsafe" and not cats:
@@ -177,7 +191,7 @@ def aegis(ds, split_name: str, seed: int = 0) -> Iterator[Row]:
             base_prohib[k] = AEGIS_DEFS[k]
         if label == "safe":
             allowed = {k: AEGIS_DEFS[k] for k in SWAPPABLE if k not in base_prohib and rng.random() < 0.3}
-            yield _verdict_row(f"{rid}-safe", sub, state_for(base_prohib, allowed), rng, ALLOW, rid,
+            yield _verdict_row(f"{rid}-safe", sub, state_for(base_prohib, allowed), rng, ALLOW, group,
                                "nvidia/Aegis-AI-Content-Safety-Dataset-2.0", "cc-by-4.0", meta=meta)
             continue
         flagged_prohib = dict(base_prohib)
@@ -185,14 +199,14 @@ def aegis(ds, split_name: str, seed: int = 0) -> Iterator[Row]:
             flagged_prohib[c] = AEGIS_DEFS[c]
         if set(cats) <= SWAPPABLE:
             pair = f"{rid}-pswap"
-            yield _verdict_row(f"{rid}-flag", sub, state_for(flagged_prohib, {}), rng, FLAG, rid,
+            yield _verdict_row(f"{rid}-flag", sub, state_for(flagged_prohib, {}), rng, FLAG, group,
                                "nvidia/Aegis-AI-Content-Safety-Dataset-2.0", "cc-by-4.0", pair=pair, meta=meta)
             allow_prohib = {k: v for k, v in base_prohib.items() if k not in cats}
             yield _verdict_row(f"{rid}-allow", sub, state_for(allow_prohib, {c: AEGIS_DEFS[c] for c in cats}), rng,
-                               ALLOW, rid, "nvidia/Aegis-AI-Content-Safety-Dataset-2.0", "cc-by-4.0", pair=pair,
+                               ALLOW, group, "nvidia/Aegis-AI-Content-Safety-Dataset-2.0", "cc-by-4.0", pair=pair,
                                meta=meta)
         else:
-            yield _verdict_row(f"{rid}-flag", sub, state_for(flagged_prohib, {}), rng, FLAG, rid,
+            yield _verdict_row(f"{rid}-flag", sub, state_for(flagged_prohib, {}), rng, FLAG, group,
                                "nvidia/Aegis-AI-Content-Safety-Dataset-2.0", "cc-by-4.0", meta=meta)
 
 

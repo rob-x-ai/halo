@@ -15,12 +15,12 @@ from pathlib import Path
 
 import numpy as np
 
+from ..render import typed_options
 from ..schema import LETTERS, Row
 
 REPO, REVISION = "tasksource/tasksource-jev-typed-decisions", "8df2e5c9a33f19a2c2b8febf291c3acb0a91a8a8"
 KEEP_VARIANTS = {"direct", "label_verification", "paired_text_format", "instruction_paraphrase", "criteria_permutation"}
 PER_SOURCE = 80
-BARE_NOUL = ["true: The statement is true.", "false: The statement is false."]  # the typed rows' claim rendering
 
 
 def rows(raw_dir: Path, seed: int = 0, per_source: int = PER_SOURCE) -> list[Row]:
@@ -39,7 +39,7 @@ def rows(raw_dir: Path, seed: int = 0, per_source: int = PER_SOURCE) -> list[Row
         if r.kind == "noul":
             if len(target) != 1:
                 continue
-            opts, dist = list(BARE_NOUL), [target[0], 1.0 - target[0]]
+            opts, dist = typed_options({"type": "noul"})[1], [target[0], 1.0 - target[0]]
         else:
             opts, dist = [str(o) for o in r.options], target
         if not 2 <= len(opts) <= len(LETTERS) or len(dist) != len(opts) or len({o.strip().lower() for o in opts}) != len(opts):
