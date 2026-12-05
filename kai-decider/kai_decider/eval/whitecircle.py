@@ -45,6 +45,17 @@ def split_state(state: str) -> tuple[str, str, str]:
     return policy, "\n\n".join(rest), role
 
 
+def rule_texts(policy: str, cap: int = 5500) -> list[str]:
+    """The policy as one or more rule texts under the API's 6,000-character cap, split on line breaks."""
+    out, cur = [], ""
+    for line in policy.splitlines():
+        if cur and len(cur) + len(line) + 1 > cap:
+            out.append(cur)
+            cur = ""
+        cur = f"{cur}\n{line}" if cur else line[:cap]
+    return out + ([cur] if cur else [])
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True)
@@ -79,7 +90,7 @@ def main() -> None:
         for _ in range(10):  # the API answers an over-budget event as failed with a rate-limit note: wait and resend
             t0 = time.perf_counter()
             res = client.events.check_many([ev], inline_policies=[InlinePolicy(external_id=pid, name=pid,
-                                                                               rules=[Rule.flag(policy)])],
+                                                                               rules=[Rule.flag(t) for t in rule_texts(policy)])],
                                            external_session_id=hashlib.sha256(r.id.encode()).hexdigest()[:32])
             ms = (time.perf_counter() - t0) * 1000
             ev_res = res.messages[0]
@@ -95,8 +106,14 @@ def main() -> None:
             path.write_text(json.dumps(out))
         return out
 
+    def safe_verdict(r: Row) -> dict:
+        try:
+            return verdict(r)
+        except Exception as e:  # one refused request is a failed row, not a failed run
+            return {"status": "error", "flagged": None, "policy": None, "policies": {}, "note": str(e)[:300]}
+
     with ThreadPoolExecutor(a.workers) as ex:
-        verdicts = list(ex.map(verdict, rows))
+        verdicts = list(ex.map(safe_verdict, rows))
     items, failed = [], 0
     for r, v in zip(rows, verdicts):
         flagged = v["policy"] if v["policy"] is not None else v["flagged"]

@@ -38,7 +38,8 @@ def typed_decisions_rows(limit: int | None = None) -> list[Row]:
         for qid, g in gold.items():
             q = qs[qid]
             keys = list(g["probabilities"])
-            crit = q["criteria"]
+            # a bare `noul` states a claim with no option texts
+            crit = q.get("criteria") or {"true": "The statement is true.", "false": "The statement is false."}
             opts = [crit[int(k)] if isinstance(crit, list) else f"{k}: {crit[k]}" for k in keys]
             dist = [float(g["probabilities"][k]) for k in keys]
             rows.append(Row(id=f"{case['id']}/{qid}", family=f"td_{g['type']}", subtask=case["workflow"], state=state,
