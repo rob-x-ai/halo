@@ -27,7 +27,7 @@ from .common import rng_for
 
 REPO, REVISION = "tasksource/tasksource-jev-typed-decisions", "8df2e5c9a33f19a2c2b8febf291c3acb0a91a8a8"
 KEEP_VARIANTS = {"direct", "label_verification", "paired_text_format", "instruction_paraphrase", "criteria_permutation"}
-PER_SOURCE = 80
+PER_SOURCE = 1000
 WIDE_PER_SOURCE = 600
 FLAT_PERCENT = 35
 STATE_QUESTIONS = ("Which of the supplied criteria best matches the state?", "Select the label that best applies to the state.",
