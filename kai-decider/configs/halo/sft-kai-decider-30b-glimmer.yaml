@@ -37,7 +37,7 @@ gradient_checkpointing_kwargs:
   use_reentrant: false
 learning_rate: 1.0e-04
 lr_scheduler_type: cosine
-warmup_ratio: 0.05                    # kai
+warmup_steps: 0.05                    # kai: a float below 1 is a ratio of total steps (transformers 5 dropped warmup_ratio)
 max_grad_norm: 1.0                    # kai: Glimmer's bf16 per-row gradients are noisy (model page, Known limits)
 weight_decay: 0.0
 seed: 0
