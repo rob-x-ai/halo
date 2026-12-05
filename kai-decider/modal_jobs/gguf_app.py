@@ -130,6 +130,22 @@ def _decorate(src: Path, dst: Path, systemone: str, temps: dict) -> None:
     copy_with_new_metadata(reader, writer, new, stale)
 
 
+def _is_current(path: Path, systemone: str, temps: dict) -> bool:
+    """The GGUF already carries this systemone template and exactly these decision.* keys."""
+    import gguf
+
+    from kai_decider.decision_files import gguf_metadata
+
+    reader = gguf.GGUFReader(path, "r")
+    arch = reader.get_field(gguf.Keys.General.ARCHITECTURE).contents()
+    have = {k: reader.get_field(k).contents() for k in reader.fields if k.startswith(f"{arch}.decision.")}
+    want = gguf_metadata(arch, temps)
+    tmpl = reader.get_field(f"{gguf.Keys.Tokenizer.CHAT_TEMPLATE}.systemone")
+    same = have.keys() == want.keys() and all(
+        have[k] == v if isinstance(v, str) else abs(float(have[k]) - v) < 1e-6 for k, v in want.items())
+    return same and tmpl is not None and tmpl.contents() == systemone
+
+
 @app.function(image=image, gpu="H200", volumes=VOLS, timeout=6 * 3600, cpu=16, memory=262144, ephemeral_disk=524288)
 def build(model: str, name: str, temperatures: str = "") -> dict:
     temps = _temperatures(model, temperatures)
@@ -148,9 +164,11 @@ def build(model: str, name: str, temperatures: str = "") -> dict:
     return {"files": sorted(p.name for p in out.iterdir())}
 
 
-@app.function(image=image, volumes=VOLS, timeout=6 * 3600, cpu=8, memory=65536, ephemeral_disk=262144)
+@app.function(image=image, volumes=VOLS, timeout=6 * 3600, cpu=8, memory=65536, ephemeral_disk=524288)
 def redecorate(name: str, temperatures: str = "", quants: str = "bf16,Q8_0,Q4_K_M") -> dict:
-    """Rewrites the decision files and the GGUFs' decision metadata of /gguf/<name>/ from the current print code."""
+    """Rewrites the decision files and the GGUFs' decision metadata of /gguf/<name>/ from the current print code. A
+    GGUF is replaced by a rename once its new copy is whole, so a preempted run leaves every file usable, and a file
+    already current is skipped."""
     from transformers import AutoTokenizer
 
     from kai_decider.decision_files import write_files
@@ -160,10 +178,15 @@ def redecorate(name: str, temperatures: str = "", quants: str = "bf16,Q8_0,Q4_K_
     out = Path("/gguf") / name
     pc = load_print(f"/root/kai/{PRINT}")
     write_files(pc, AutoTokenizer.from_pretrained(pc.hub_id, revision=pc.revision), out, temps)
+    systemone = (out / "systemone.jinja").read_text()
     for q in quants.split(","):
-        src, tmp = out / f"{name}-{q}.gguf", Path("/tmp") / f"{name}-{q}.gguf"
-        _decorate(src, tmp, (out / "systemone.jinja").read_text(), temps)
-        _sh(["cp", str(tmp), str(src)])
+        src, tmp, part = out / f"{name}-{q}.gguf", Path("/tmp") / f"{name}-{q}.gguf", out / f"{name}-{q}.gguf.part"
+        if _is_current(src, systemone, temps):
+            print(f"{src.name}: current", flush=True)
+            continue
+        _decorate(src, tmp, systemone, temps)
+        _sh(["cp", str(tmp), str(part)])
+        os.replace(part, src)
         tmp.unlink()
         gguf_vol.commit()
     return {"files": sorted(p.name for p in out.iterdir())}
@@ -268,7 +291,7 @@ def _wait_http(url: str, seconds: int = 900) -> None:
     raise TimeoutError(f"{url} did not answer in {seconds} s")
 
 
-@app.function(image=image, gpu="RTX-PRO-6000", volumes=VOLS, timeout=6 * 3600, cpu=8, memory=131072, ephemeral_disk=262144)
+@app.function(image=image, gpu="RTX-PRO-6000", volumes=VOLS, timeout=6 * 3600, cpu=8, memory=131072, ephemeral_disk=524288)
 def latency(name: str, quant: str = "Q4_K_M", requests: str = "/results/di/latency-sample.jsonl", server: str = "ollama",
             ctx: int = 65536, parallel: int = 16, ubatch: int = 2048) -> dict:
     """Wall time of each request of `requests` ({"state", "questions"} per line), one at a time against /v1/systemone,

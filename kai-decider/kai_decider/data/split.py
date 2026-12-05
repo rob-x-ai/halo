@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import zlib
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from pathlib import Path
@@ -26,10 +27,29 @@ NEAR_DUP = 0.7
 MIN_DEDUP_CHARS = 12  # a shorter normalised text ("{}", "yes", a bare label) says nothing about overlap
 NGRAM_WORDS = 13
 COMMON_ITEMS = 5  # a text or run of words found in this many benchmark items is boilerplate, not overlap
-_P = np.uint64((1 << 61) - 1)
-_rs = np.random.RandomState(20261205)
-_A = _rs.randint(1, 1 << 31, size=NUM_PERM).astype(np.uint64)
-_B = _rs.randint(0, 1 << 31, size=NUM_PERM).astype(np.uint64)
+_SEEDS = np.random.RandomState(20261205).randint(0, 1 << 62, size=NUM_PERM, dtype=np.int64).astype(np.uint64)
+_MIX = np.uint64(0x9E3779B97F4A7C15)  # odd multiplier of the rolling hashes (arithmetic mod 2**64)
+_EMPTY = np.zeros(0, dtype=np.uint64)
+
+
+def _mix64(x: np.ndarray) -> np.ndarray:
+    """splitmix64's finaliser, elementwise: a bijection of 64-bit integers whose output bits all depend on every input bit."""
+    x = x ^ (x >> np.uint64(30))
+    x = x * np.uint64(0xBF58476D1CE4E5B9)
+    x = x ^ (x >> np.uint64(27))
+    x = x * np.uint64(0x94D049BB133111EB)
+    return x ^ (x >> np.uint64(31))
+
+
+def _rolling(codes: np.ndarray, width: int) -> np.ndarray:
+    """A 64-bit hash of every run of `width` consecutive codes."""
+    n = len(codes) - width + 1
+    if n <= 0:
+        return _EMPTY
+    h = np.zeros(n, dtype=np.uint64)
+    for k in range(width):
+        h = h * _MIX + codes[k:k + n]
+    return h
 
 
 def fingerprint(text: str) -> str:
@@ -41,12 +61,11 @@ def is_dedupable(text: str) -> bool:
 
 
 def minhash(text: str) -> np.ndarray:
-    t = norm_text(text)[:3000]
-    if len(t) < 5:
-        t = t.ljust(5, "_")
-    sh = {int.from_bytes(hashlib.blake2b(t[i:i + 5].encode(), digest_size=4).digest(), "big") for i in range(len(t) - 4)}
-    h = np.fromiter(sh, dtype=np.uint64)
-    return ((np.outer(h, _A) + _B) % _P).min(axis=0)
+    """MinHash signature of the character 5-grams of the first 3000 normalised characters."""
+    t = norm_text(text)[:3000].ljust(5, "_")
+    codes = np.frombuffer(t.encode("utf-32-le"), dtype=np.uint32).astype(np.uint64)
+    h = np.unique(_mix64(_rolling(codes, 5)))
+    return _mix64(h[:, None] ^ _SEEDS[None, :]).min(axis=0)  # one keyed hash per permutation
 
 
 def _bands(sig: np.ndarray):
@@ -88,22 +107,24 @@ class NearDupIndex:
 
 
 def _ngrams(text: str) -> np.ndarray:
+    """A 64-bit hash of every run of NGRAM_WORDS normalised words."""
     words = norm_text(text).split()
-    grams = (" ".join(words[i:i + NGRAM_WORDS]) for i in range(len(words) - NGRAM_WORDS + 1))
-    return np.fromiter((int.from_bytes(hashlib.blake2b(g.encode(), digest_size=8).digest(), "big") for g in grams),
-                       dtype=np.uint64)
+    if len(words) < NGRAM_WORDS:
+        return _EMPTY
+    codes = np.fromiter((zlib.crc32(w.encode()) for w in words), dtype=np.uint64, count=len(words))
+    return _rolling(codes, NGRAM_WORDS)
 
 
 class NgramIndex:
     """The NGRAM_WORDS-word runs of a collection of items (each a list of texts), boilerplate runs left out."""
 
     def __init__(self, items: Iterable[list[str]]) -> None:
-        per_item = [np.unique(np.concatenate([_ngrams(t) for t in texts] or [np.zeros(0, np.uint64)])) for texts in items]
-        grams, counts = np.unique(np.concatenate(per_item or [np.zeros(0, np.uint64)]), return_counts=True)
+        per_item = [np.unique(np.concatenate([_ngrams(t) for t in texts] or [_EMPTY])) for texts in items]
+        grams, counts = np.unique(np.concatenate(per_item or [_EMPTY]), return_counts=True)
         self.grams = grams[counts < COMMON_ITEMS]
 
     def hits(self, texts: list[str]) -> bool:
-        g = np.concatenate([_ngrams(t) for t in texts] or [np.zeros(0, np.uint64)])
+        g = np.concatenate([_ngrams(t) for t in texts] or [_EMPTY])
         return bool(g.size) and bool(np.isin(g, self.grams).any())
 
 

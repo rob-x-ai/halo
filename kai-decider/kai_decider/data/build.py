@@ -1,6 +1,6 @@
 """Builds dataset v1: every family, splits, dedup, balance, lock.
 
-    python -m kai_decider.data.build --out out/v1 --decision-index <kit work folder> [--synth out/synth] [--seed 0]
+    python -m kai_decider.data.build --out out/v1 --decision-index <suite-0.3 folder> [--synth out/synth] [--seed 0]
 
 Writes train.jsonl, calib.jsonl, test.jsonl, lock.json and stats.json. The same output serves every print; only
 the export to a trainer's format (export.py) knows about a model.
@@ -83,12 +83,12 @@ def collect(seed: int, synth_dir: Path | None, public_typed_dir: Path | None = N
     return rows
 
 
-def drop_benchmark_overlap(train: list[Row], di_work: Path) -> tuple[list[Row], dict]:
+def drop_benchmark_overlap(train: list[Row], di_suite: Path) -> tuple[list[Row], dict]:
     """Train rows that share text with any public benchmark item (typed-decisions, OpenDecisions, JevBench,
     DecisionPivot, BEV test, every Decision Index item), dropped: an exact or near duplicate of any view of the item,
     or a shared run of words. Returns the kept rows, and per benchmark the items indexed and per source the drops."""
     items = {bench: [content_views(s) for s in states] for bench, states in benchmark_texts().items()}
-    for bench, reqs in decision_index.suite_requests(di_work).items():
+    for bench, reqs in decision_index.suite_requests(di_suite).items():
         items[f"decision-index/{bench}"] = [content_views(q["state"], *[x.get("instructions") for x in q["questions"].values()])
                                             for q in reqs]
     seen = Counter(fingerprint(t) for its in items.values() for views in its for t in set(views))
@@ -115,7 +115,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--synth", type=Path, default=None)
     ap.add_argument("--public-typed", type=Path, default=None, help="local tasksource shards (data/raw/tasksource)")
-    ap.add_argument("--decision-index", type=Path, default=None, help="the Decision Index kit's rebuilt work folder")
+    ap.add_argument("--decision-index", type=Path, default=None, help="the imported Decision Index suite folder (suite-0.3)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--no-decontaminate", action="store_true", help="skip the public benchmark overlap check")
     ap.add_argument("--test-share", type=float, default=0.08, help="share of groups without a public test split held out")
