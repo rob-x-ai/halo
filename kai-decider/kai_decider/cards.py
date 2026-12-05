@@ -1,6 +1,8 @@
-"""The statements every card carries (cards/disclosures.yaml), filled from one dataset build.
+"""The cards of a print's two Hub repos (safetensors and GGUF), rendered from one dataset build, the print, its training
+config and the files the repo ships; the statements every card carries come from cards/disclosures.yaml.
 
-    python -m kai_decider.cards --data ../../data/v1
+    python -m kai_decider.cards --data ../../data/v1 --print prints/kai-decider-30b-glimmer.yaml \
+        --config configs/halo/sft-kai-decider-30b-glimmer.yaml --seed 0 --model-dir <release> --gguf-dir <gguf release>
 """
 
 from __future__ import annotations
@@ -8,13 +10,21 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from collections import Counter, defaultdict
 from pathlib import Path
 
+import jinja2
 import yaml
 
+from .data.common import read_rows
+from .prints import load_print
 from .sources import shared_sources_text
 
-DISCLOSURES = Path(__file__).resolve().parent.parent / "cards" / "disclosures.yaml"
+CARDS = Path(__file__).resolve().parent.parent / "cards"
+DISCLOSURES = CARDS / "disclosures.yaml"
+FAMILIES = CARDS / "families.yaml"
+TEACHER_SOURCE = "synthetic/muse-spark-open"
+OLLAMA, LLAMA_CPP = "v0.40.21", "b12973"  # the runtime builds the GGUFs are checked on
 
 
 def disclosures(data: Path) -> dict[str, str]:
@@ -29,10 +39,80 @@ def disclosures(data: Path) -> dict[str, str]:
             for k, v in yaml.safe_load(DISCLOSURES.read_text()).items()}
 
 
+def _families(data: Path) -> tuple[int, list[dict]]:
+    """(training rows, one table row per family with its task and its sources by rows)."""
+    tasks = yaml.safe_load(FAMILIES.read_text())
+    rows = read_rows(data / "train.jsonl")
+    by_family: dict[str, Counter] = defaultdict(Counter)
+    tasksets: dict[str, set] = defaultdict(set)
+    for r in rows:
+        by_family[r.family][r.source] += 1
+        if r.meta.get("ts_source"):
+            tasksets[r.source].add(r.meta["ts_source"])
+    missing = sorted(set(by_family) - set(tasks))
+    if missing:
+        raise SystemExit(f"cards/families.yaml describes no task for families {missing}: add a line for each")
+
+    def name(src: str) -> str:
+        if src == TEACHER_SOURCE:
+            return "teacher-written, labelled by construction"
+        return f"{src}, {len(tasksets[src])} datasets" if tasksets.get(src) else src
+
+    table = [{"name": f, "task": tasks[f], "rows": sum(c.values()),
+              "sources": "; ".join(f"{name(s)} ({n:,})" for s, n in c.most_common())} for f, c in by_family.items()]
+    return len(rows), sorted(table, key=lambda t: -t["rows"])
+
+
+def _temperatures(release: Path) -> str:
+    temps = json.loads((release / "decision.json").read_text()).get("temperature") or {}
+    return ", ".join(f"`{t}` {v:.3g}" for t, v in sorted(temps.items()))
+
+
+def _render(template: str, **values) -> str:
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(CARDS), undefined=jinja2.StrictUndefined,
+                             keep_trailing_newline=True)
+    return env.get_template(template).render(**values)
+
+
+def model_card(data: Path, print_path: Path, config: Path, seed: int, release: Path) -> str:
+    pc = load_print(print_path)
+    train_rows, families = _families(data)
+    split = json.loads((data / "lock.json").read_text())["files"]
+    raw = yaml.safe_load(Path(print_path).read_text())
+    return _render("model-card.jinja", d=disclosures(data), name=pc.name, repo=raw["output"]["hf_repo"],
+                   base=pc.hub_id, revision=pc.revision, temperatures=_temperatures(release), train_rows=train_rows,
+                   families=families, test_rows=split["test"]["rows"], calib_rows=split["calib"]["rows"],
+                   cfg=yaml.safe_load(config.read_text()), seed=seed, gpus=raw["halo"]["gpus"],
+                   gpu_type=raw["halo"]["gpu_type"])
+
+
+def gguf_card(data: Path, print_path: Path, release: Path) -> str:
+    pc = load_print(print_path)
+    raw = yaml.safe_load(Path(print_path).read_text())
+    files = [{"name": p.name, "quant": p.stem.rsplit("-", 1)[-1], "size": f"{p.stat().st_size / 1e9:.1f} GB"}
+             for p in sorted(release.glob("*.gguf"), key=lambda p: -p.stat().st_size)]
+    if not files:
+        raise SystemExit(f"no GGUF in {release}")
+    return _render("gguf-card.jinja", d=disclosures(data), name=pc.name, repo=raw["output"]["hf_repo"],
+                   base=pc.hub_id, temperatures=_temperatures(release), files=files, ollama=OLLAMA,
+                   llama_cpp=LLAMA_CPP)
+
+
 def main() -> None:
-    ap = argparse.ArgumentParser(description="prints the cards' statements filled from a dataset build")
-    ap.add_argument("--data", type=Path, required=True)
-    print(json.dumps(disclosures(ap.parse_args().data), indent=1, ensure_ascii=False))
+    ap = argparse.ArgumentParser(description="writes README.md of a print's safetensors and GGUF release folders")
+    ap.add_argument("--data", type=Path, required=True, help="the dataset build the print trained on")
+    ap.add_argument("--print", dest="print_path", type=Path, required=True)
+    ap.add_argument("--config", type=Path, required=True, help="the Halo training config")
+    ap.add_argument("--seed", type=int, required=True)
+    ap.add_argument("--model-dir", type=Path, help="the safetensors release folder (with decision.json)")
+    ap.add_argument("--gguf-dir", type=Path, help="the GGUF release folder (with decision.json)")
+    a = ap.parse_args()
+    if a.model_dir:
+        (a.model_dir / "README.md").write_text(model_card(a.data, a.print_path, a.config, a.seed, a.model_dir))
+    if a.gguf_dir:
+        (a.gguf_dir / "README.md").write_text(gguf_card(a.data, a.print_path, a.gguf_dir))
+    if not (a.model_dir or a.gguf_dir):
+        print(json.dumps(disclosures(a.data), indent=1, ensure_ascii=False))
 
 
 if __name__ == "__main__":

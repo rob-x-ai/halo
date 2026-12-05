@@ -1,0 +1,18 @@
+# One line per training family: the task only. The card renderer lists each family's sources and row counts from the
+# build itself, and refuses a build with a family not described here.
+tool_gating: >-
+  Tool-call gating: run, fix or block one proposed call (the gold call, argument errors, off-task calls, instructions
+  planted in tool results, operator rules).
+policy_verdict: >-
+  Policy verdicts (flagged or not) under a policy written into the state; policy-swap pairs flag the same content under
+  one policy and allow it under another.
+policy_severity: >-
+  Severity on an ordinal scale of levels 2 to 10.
+routing: >-
+  Routing a message to a team or escalating, with the routing table in the state; about 10% of intents never appear in
+  training.
+typed_public: >-
+  Typed decisions (choice, noul, score) recast from public datasets' own annotations, commercial-use rows only, over
+  text and JSON states, up to 255 options.
+typed: >-
+  Typed decisions (choice, noul, score) over text and JSON states, labelled by construction.

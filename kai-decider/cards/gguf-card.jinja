@@ -1,0 +1,65 @@
+---
+base_model: {{ repo }}
+base_model_relation: quantized
+library_name: gguf
+pipeline_tag: text-classification
+license: other
+license_name: muse-spark-open
+license_link: LICENSE-MUSE-SPARK-OPEN.md
+language:
+- en
+tags:
+- decision-model
+- systemone
+- gguf
+- llama.cpp
+- ollama
+---
+
+# {{ name }} GGUF
+
+**{{ d.built_with }}** {{ d.competition }}
+
+GGUF quantizations of [{{ repo }}](https://huggingface.co/{{ repo }}), a decision model: it reads a state and typed
+questions (`choice`, `noul`, `score`) and returns a probability for every option. Each file carries the decision
+template (`tokenizer.chat_template.systemone`) and the `decision.*` keys{% if temperatures %}, with the per-type
+temperatures ({{ temperatures }}){% endif %}, so Ollama {{ ollama }} or later and llama.cpp {{ llama_cpp }} or later serve
+it on `POST /v1/systemone` with no Modelfile.
+
+| File | Quantization | Size |
+|---|---|---:|
+{% for f in files %}| `{{ f.name }}` | {{ f.quant }} | {{ f.size }} |
+{% endfor %}
+## Ollama
+
+```bash
+ollama pull hf.co/{{ repo }}-GGUF:Q4_K_M
+curl http://localhost:11434/v1/systemone -d '{
+  "model": "hf.co/{{ repo }}-GGUF:Q4_K_M",
+  "state": "Ticket 4411: the customer was charged twice for one order.",
+  "questions": {
+    "refund": {"type": "noul", "instructions": "Is a refund requested?"},
+    "team": {"type": "choice", "instructions": "Which team handles it?",
+             "criteria": {"billing": "Payments and refunds", "shipping": "Deliveries", "tech": "App problems"}}
+  }
+}'
+```
+
+Ollama refuses an empty state (`"state": ""`); llama-server accepts it.
+
+## llama.cpp
+
+```bash
+llama-server -m {{ name }}-Q4_K_M.gguf -ngl 999 -c 65536 -fa on --port 8080
+curl http://localhost:8080/v1/systemone -d '{"state": "...", "questions": {...}}'
+```
+
+## Training data, benchmark exposure and license
+
+As in [{{ repo }}](https://huggingface.co/{{ repo }}).
+
+{{ d.benchmark_exposure }}
+
+This model is a Derivative of Muse Spark Open under its license, which ships here as `LICENSE-MUSE-SPARK-OPEN.md` with
+its Usage Policy: use of the model must follow that policy. The base model, {{ base }}, is released under Apache-2.0
+(`LICENSE`) with its own `USAGE_POLICY.md`, both included.

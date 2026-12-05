@@ -1,0 +1,85 @@
+---
+base_model: {{ base }}
+base_model_relation: finetune
+library_name: transformers
+pipeline_tag: text-classification
+license: other
+license_name: muse-spark-open
+license_link: LICENSE-MUSE-SPARK-OPEN.md
+language:
+- en
+tags:
+- decision-model
+- systemone
+- calibration
+- halo
+---
+
+# {{ name }}
+
+**{{ d.built_with }}** {{ d.competition }}
+
+{{ name }} is a decision model. It reads a state (text or JSON) and one or more typed questions (`choice`, `noul`,
+`score`), and returns a probability for every option of every question, read from the model's next-token
+distribution over the option labels: it writes no text. It is [{{ base }}](https://huggingface.co/{{ base }}) at
+revision `{{ revision[:7] }}`, fine-tuned with LoRA through [Halo](https://github.com/whitecircle/halo) and merged.
+
+## Use
+
+transformers 5.26 or later reads this repo's `decision.json` and `decision_template.jinja`:
+
+```python
+from transformers import pipeline
+
+decide = pipeline("decision", model="{{ repo }}", dtype="bfloat16", device_map="auto")
+decide({
+    "state": {"invoice": {"vendor": "Acme", "total": 1250.0, "paid": False, "due": "2026-11-30"}},
+    "questions": {
+        "status": {"type": "choice", "instructions": "What is the invoice status?",
+                   "criteria": {"paid": "Invoice is paid.", "overdue": "Past its due date and unpaid.", "draft": None}},
+        "alert": {"type": "noul", "instructions": "Should finance be alerted?"},
+        "urgency": {"type": "score", "instructions": "How urgent is it?",
+                    "criteria": ["Can wait", "This week", "Today", "Now"]},
+    },
+})
+```
+
+A `noul` answer is the probability of true; a `choice` answer carries the probability of each criterion; a `score`
+answer carries the probability of each level and their expected value. Options are labelled A to Z, then AA to ZZ, up
+to 255 per question. `transformers serve` answers the same requests on `POST /v1/systemone`. For Ollama and
+llama.cpp, use [{{ repo }}-GGUF](https://huggingface.co/{{ repo }}-GGUF).
+{% if temperatures %}
+The probabilities are calibrated: `decision.json` holds one temperature per question type ({{ temperatures }}), fitted
+on a held-out calibration split.
+{% endif %}
+## Training data
+
+{{ "{:,}".format(train_rows) }} training rows in six families. Every label comes from a dataset's gold annotation or
+from construction (the code that builds a row fixes its label); none is a model's judgment. The teacher, Muse Spark
+Open on Baseten, writes the text of the synthetic scenarios to a spec, and a second teacher call drops a scenario whose
+text does not match its spec.
+
+| Family | Task | Rows | Sources (rows) |
+|---|---|---:|---|
+{% for f in families %}| {{ f.name }} | {{ f.task }} | {{ "{:,}".format(f.rows) }} | {{ f.sources }} |
+{% endfor %}
+Held out: {{ "{:,}".format(test_rows) }} test rows and {{ "{:,}".format(calib_rows) }} calibration rows, split by
+group (rows built from one item stay in one split), with scenario kinds and intents that training never sees.
+
+## Training
+
+Supervised fine-tuning with the loss on the answer turn only: LoRA r {{ cfg.lora_r }}, alpha {{ cfg.lora_alpha }} on the
+attention and MLP projections, {{ cfg.num_train_epochs | int }} epoch at learning rate {{ cfg.learning_rate }}
+({{ cfg.lr_scheduler_type }}), packed {{ "{:,}".format(cfg.max_length) }}-token sequences, gradient clipping at
+{{ cfg.max_grad_norm }}, seed {{ seed }}, on {{ gpus }} {{ gpu_type }} GPUs; the adapter is merged into the base
+weights.
+
+## Benchmark exposure
+
+{{ d.benchmark_exposure }}
+
+## License
+
+This model is a Derivative of Muse Spark Open under its license, which ships here as `LICENSE-MUSE-SPARK-OPEN.md` with
+its Usage Policy: use of the model must follow that policy. The base model, {{ base }}, is released under Apache-2.0
+(`LICENSE`) with its own `USAGE_POLICY.md`, both included.
