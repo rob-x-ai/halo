@@ -111,6 +111,7 @@ def smoke_one(run: str, steps: int) -> int:
 @app.function(image=image, cpu=16, memory=196608, volumes={"/mnt/kai": vol}, timeout=3 * 3600)
 def merge_one(run: str, checkpoint: str = "") -> str:
     """Folds the run's adapter (its final save, or checkpoint-N) into the base, at the revision the adapter records."""
+    vol.reload()
     root = Path(f"/mnt/kai/checkpoints/{run}")
     src = root / checkpoint if checkpoint else root
     if not (src / "adapter_config.json").exists():
@@ -124,6 +125,35 @@ def merge_one(run: str, checkpoint: str = "") -> str:
     if rc:
         raise SystemExit(f"merge failed ({rc})")
     return out
+
+
+@app.function(image=image, cpu=16, memory=65536, volumes={"/mnt/kai": vol}, timeout=3 * 3600)
+def soup_one(runs: list[str], out: str) -> str:
+    """The equal-weight average of merged runs (a seed soup), as one checkpoint on the volume."""
+    vol.reload()
+    dst = f"/mnt/kai/merged/{out}"
+    rc = _launch(["python", "scripts/after_training/merge_models.py", "--method=linear", f"--output_dir={dst}",
+                  "--models", *[f"/mnt/kai/merged/{r}" for r in runs]], f"soup-{out}.log")
+    if rc:
+        raise SystemExit(f"soup failed ({rc})")
+    return dst
+
+
+@app.local_entrypoint()
+def seeds(prefix: str, seeds: str = "0,1,2", extra: str = "") -> None:
+    """Trains one run per seed in parallel, then merges each adapter: <prefix>-s<seed> on the volume."""
+    runs = {int(x): f"{prefix}-s{x}" for x in seeds.split(",")}
+    calls = {k: train.spawn(r, f"--seed={k} {extra}".strip()) for k, r in runs.items()}
+    failed = [runs[k] for k, c in calls.items() if c.get() != 0]
+    if failed:
+        raise SystemExit(f"training failed: {failed}")
+    for r, out in zip(runs.values(), merge_one.map(list(runs.values()))):
+        print(r, "->", out)
+
+
+@app.local_entrypoint()
+def soup(runs: str, out: str) -> None:
+    print(soup_one.remote(runs.split(","), out))
 
 
 @app.local_entrypoint()

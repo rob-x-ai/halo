@@ -70,10 +70,13 @@ def _run(scorer: str, model: str, seed: int, limit: int | None, latency: int, ou
         cmd += ["--limit", str(limit)]
     if fit_t:
         cmd += ["--fit-temperature-on", "calib"]
+    train_vol.reload()
     p = subprocess.run(cmd, cwd="/root/kai", capture_output=True, text=True)
     print(p.stderr[-4000:], file=sys.stderr)
     results.commit()
     hf_cache.commit()
+    if fit_t and model.startswith("/mnt/kai/"):
+        train_vol.commit()  # decision_config.json written beside the merged print
     if p.returncode:
         raise RuntimeError(f"eval failed ({p.returncode}): {p.stderr[-2000:]}")
     return p.stdout.strip().splitlines()[-1]

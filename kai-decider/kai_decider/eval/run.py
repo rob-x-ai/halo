@@ -101,6 +101,11 @@ def main() -> None:
         ci = to_items(cal, cs, a.seed, "logits", 1.0)
         t = fit_temperature([np.array(i["logits"]) for i in ci], [i["answer"] for i in ci])
         result["fitted_on"] = a.fit_temperature_on
+        if Path(model).is_dir():  # a local print: the fitted temperature ships beside its weights
+            (Path(model) / "decision_config.json").write_text(json.dumps(
+                {"temperature": t, "fitted_on": a.fit_temperature_on, "data": str(a.data), "seed": a.seed,
+                 "print": pc.name, "answer_prefill": pc.answer_prefill, "template_kwargs": pc.eval_template_kwargs},
+                indent=1))
     result["temperature"] = t
 
     rows = load_split(a.data, a.split)[: a.limit]
