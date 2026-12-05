@@ -63,6 +63,11 @@ def _families(data: Path) -> tuple[int, list[dict]]:
     return len(rows), sorted(table, key=lambda t: -t["rows"])
 
 
+def gguf_files(folder: Path) -> list[Path]:
+    """The folder's GGUF files, largest first, without the `._*` AppleDouble files an exFAT volume writes beside them."""
+    return sorted((p for p in folder.glob("*.gguf") if not p.name.startswith("._")), key=lambda p: -p.stat().st_size)
+
+
 def _temperatures(release: Path) -> str:
     temps = json.loads((release / "decision.json").read_text()).get("temperature") or {}
     return ", ".join(f"`{t}` {v:.3g}" for t, v in sorted(temps.items()))
@@ -91,7 +96,7 @@ def gguf_card(data: Path, print_path: Path, release: Path, model_release: Path) 
     pc = load_print(print_path)
     raw = yaml.safe_load(Path(print_path).read_text())
     files = [{"name": p.name, "quant": p.stem.rsplit("-", 1)[-1], "size": f"{p.stat().st_size / 1e9:.1f} GB"}
-             for p in sorted(release.glob("*.gguf"), key=lambda p: -p.stat().st_size)]
+             for p in gguf_files(release)]
     if not files:
         raise SystemExit(f"no GGUF in {release}")
     return _render("gguf-card.jinja", d=disclosures(data), name=pc.name, repo=raw["output"]["hf_repo"],

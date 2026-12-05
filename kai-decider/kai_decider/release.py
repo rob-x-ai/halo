@@ -21,7 +21,7 @@ from pathlib import Path
 import yaml
 from huggingface_hub import HfApi, hf_hub_download
 
-from .cards import gguf_card, model_card
+from .cards import gguf_card, gguf_files, model_card
 from .prints import load_print
 
 LICENSES = Path(__file__).resolve().parent.parent / "licenses"
@@ -75,7 +75,7 @@ def assemble_gguf(print_path: Path, data: Path, root: Path) -> Path:
     """<root>/<name>-GGUF: exactly the released quantizations, the notices and the card (after assemble_model)."""
     pc = load_print(print_path)
     model, gguf = root / pc.name, root / f"{pc.name}-GGUF"
-    quants = sorted(g.stem.rsplit("-", 1)[-1] for g in gguf.glob("*.gguf"))
+    quants = sorted(g.stem.rsplit("-", 1)[-1] for g in gguf_files(gguf))
     if quants != sorted(GGUF_QUANTS):
         raise SystemExit(f"{gguf} holds the quantizations {quants}; a release holds exactly {sorted(GGUF_QUANTS)}")
     _clean(gguf, NOT_RELEASED + DECISION_FILES)
