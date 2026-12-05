@@ -22,7 +22,7 @@ from urllib.parse import urlparse
 import pandas as pd
 from decision_index.suite.build import acquire
 from decision_index.suite.io import Suite
-from huggingface_hub import hf_hub_download, snapshot_download
+from huggingface_hub import hf_hub_download, list_repo_files, snapshot_download
 
 from .data.common import read_rows
 from .eval.systemone import PINS
@@ -55,7 +55,8 @@ ALIASES = {
     "amazonpolarity": "Amazon reviews", "amazonmturk": "Amazon reviews",
     "mind2web": "Mind2Web", "multimodalmind2web": "Mind2Web",
     "contractnli": "ContractNLI", "boolq": "BoolQ", "anli": "ANLI", "mmlu": "MMLU", "gsm8k": "GSM8K",
-    "hellaswag": "HellaSwag", "winogrande": "WinoGrande", "xlamfunctioncalling60k": "xLAM function calling",
+    "hellaswag": "HellaSwag", "winogrande": "WinoGrande",
+    "xlamfunctioncalling60k": "xLAM function calling (APIGen)", "apigen": "xLAM function calling (APIGen)",
     "dynabench": "DynaBench", "measuringhatespeech": "Measuring Hate Speech",
 }
 # URL path parts that name a host, an owner's layout or a file, not a dataset
@@ -84,9 +85,15 @@ def _url_names(url: str) -> list[str]:
     return [p for p in parts if _norm(p) not in _GENERIC and not re.fullmatch(r"[0-9a-f]{7,40}", p)]
 
 
+def _hub_subsets(repo: str, revision: str | None) -> set[str]:
+    """The top-level folders of a Hub dataset at a revision: a collection's per-source subsets (ToolRet's apigen,
+    toolbench, apibank...)."""
+    return {f.split("/", 1)[0] for f in list_repo_files(repo, repo_type="dataset", revision=revision) if "/" in f}
+
+
 def _di_upstream(suite: Path) -> dict[str, set[str]]:
-    """Decision Index benchmark -> names of its sources: the kit's pinned fetches per catalog id, and the manifest's
-    declared sources of the added benchmarks."""
+    """Decision Index benchmark -> names of its sources: the kit's pinned fetches per catalog id (with the subsets of
+    a pinned Hub dataset), and the manifest's declared sources of the added benchmarks."""
     manifest = Suite(suite).manifest()
     names = {b["catalog_id"]: b["dataset"] for b in manifest["benchmarks"]}
     out: dict[str, set[str]] = {}
@@ -98,6 +105,8 @@ def _di_upstream(suite: Path) -> dict[str, set[str]]:
                    "hf": lambda k: "https://huggingface.co/datasets/" + acquire.HF[k][0],
                    "http": lambda k: acquire.HTTP[k][0]}[kind](key)
             found |= {key.rsplit("/", 1)[-1], *_url_names(url)}
+            if kind == "hf":
+                found |= _hub_subsets(acquire.HF[key][0], acquire.HF[key][1])
         out[f"Decision Index: {names[cid]}"] = found
     for a in manifest["added"]:
         src = a.get("source") or {}
@@ -144,23 +153,38 @@ def benchmark_upstream(suite: Path) -> dict[str, set[str]]:
     return {**_di_upstream(suite), **_decisionpivot_upstream(), **_bev_upstream()}
 
 
+_BENCH_NAMES = {"typed-decisions": "Typed Decisions", "opendecisions": "OpenDecisions", "jevbench": "JevBench",
+                "decisionpivot": "DecisionPivot", "bev": "BEV"}
+
+
+def _dataset_name(ts_source: str | None, source: str) -> str:
+    """A training row's upstream dataset: a tasksource typed decision's task dataset (the first part of its task name,
+    the second under multilingual/), any other row's source."""
+    if ts_source:
+        parts = ts_source.split("/")
+        return parts[1] if parts[0] == "multilingual" and len(parts) > 1 else parts[0]
+    return source.rsplit("/", 1)[-1]
+
+
+def _bench_name(label: str) -> str:
+    """A benchmark label of the build's overlap records, as the cards name it."""
+    if label.startswith("decision-index/"):
+        return "Decision Index: " + label.split("/", 1)[1]
+    return _BENCH_NAMES.get(label, label)
+
+
 def training_sources(rows: list[Row]) -> dict[str, int]:
-    """Rows per upstream dataset name: a tasksource typed decision by its task's dataset (the first part of its task
-    name, the second under multilingual/), any other row by its source."""
+    """Rows per upstream dataset name."""
     out: dict[str, int] = defaultdict(int)
     for r in rows:
-        ts = r.meta.get("ts_source")
-        if ts:
-            parts = ts.split("/")
-            name = parts[1] if parts[0] == "multilingual" and len(parts) > 1 else parts[0]
-        else:
-            name = r.source.rsplit("/", 1)[-1]
-        out[name] += 1
+        out[_dataset_name(r.meta.get("ts_source"), r.source)] += 1
     return dict(out)
 
 
-def compare_sources(rows: list[Row], suite: Path) -> dict:
-    """{"shared": [{"dataset", "training_rows", "training_names", "benchmarks"}], "near": [...]}"""
+def compare_sources(rows: list[Row], suite: Path, overlap: list[dict] = ()) -> dict:
+    """{"shared": [{"dataset", "training_rows", "training_names", "benchmarks", "removed_matches"}], "near": [...]}.
+    A dataset is shared with a benchmark that declares it as a source, or whose items some of its rows matched
+    (`overlap`, the build's benchmark-overlap.jsonl: those rows were removed, the dataset's other rows remain)."""
     train = training_sources(rows)
     bench = benchmark_upstream(suite)
     by_canon: dict[str, dict] = {}
@@ -184,9 +208,16 @@ def compare_sources(rows: list[Row], suite: Path) -> dict:
                 lo, hi = sorted((_norm(c), _norm(t)), key=len)
                 if len(lo) >= 4 and lo in hi:
                     near.add((t, x, b))
-    return {"shared": [{"dataset": c, "training_rows": by_canon[c]["rows"],
-                        "training_names": sorted(by_canon[c]["names"]), "benchmarks": sorted(bs)}
-                       for c, bs in sorted(shared.items())],
+    removed: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for x in overlap:
+        typed = x["family"] == "typed_public"  # its record's source is the tasksource task name
+        c = _canon(_dataset_name(x["source"] if typed else None, "" if typed else x["source"]))
+        if c in by_canon:
+            removed[c][_bench_name(x["benchmark"])] += 1
+    return {"shared": [{"dataset": c, "training_rows": by_canon[c]["rows"], "training_names": sorted(by_canon[c]["names"]),
+                        "benchmarks": sorted(shared.get(c, set()) | set(removed.get(c, {}))),
+                        "removed_matches": dict(sorted(removed.get(c, {}).items()))}
+                       for c in sorted(set(shared) | set(removed))],
             "near": [{"training": t, "benchmark_source": x, "benchmark": b} for t, x, b in sorted(near)]}
 
 
@@ -201,10 +232,12 @@ def main() -> None:
     ap.add_argument("--suite", type=Path, required=True, help="the imported Decision Index suite folder (suite-0.3)")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
-    report = compare_sources(read_rows(a.data / "train.jsonl"), a.suite)
+    audit = a.data / "benchmark-overlap.jsonl"
+    overlap = [json.loads(x) for x in audit.read_text().splitlines() if x.strip()] if audit.exists() else []
+    report = compare_sources(read_rows(a.data / "train.jsonl"), a.suite, overlap)
     a.out.write_text(json.dumps(report, indent=1))
     for s in report["shared"]:
-        print(f"{s['dataset']:<24} {s['training_rows']:>6}  {', '.join(s['benchmarks'])[:160]}")
+        print(f"{s['dataset']:<28} {s['training_rows']:>6}  {', '.join(s['benchmarks'])[:150]}  removed {s['removed_matches']}")
     print(f"near (review): {len(report['near'])}")
     for n in report["near"]:
         print("  ", n)

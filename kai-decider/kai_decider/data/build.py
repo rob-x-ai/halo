@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from datasets import load_dataset
@@ -22,6 +22,7 @@ from . import policy, public_typed, routing, tool_gating
 from .common import read_rows, write_rows
 from .split import (
     COMMON_ITEMS,
+    NGRAM_WORDS,
     NearDupIndex,
     NgramIndex,
     assign,
@@ -83,10 +84,11 @@ def collect(seed: int, synth_dir: Path | None, public_typed_dir: Path | None = N
     return rows
 
 
-def drop_benchmark_overlap(train: list[Row], di_suite: Path) -> tuple[list[Row], dict]:
+def drop_benchmark_overlap(train: list[Row], di_suite: Path) -> tuple[list[Row], dict, list[dict]]:
     """Train rows that share text with any public benchmark item (typed-decisions, OpenDecisions, JevBench,
     DecisionPivot, BEV test, every Decision Index item), dropped: an exact or near duplicate of any view of the item,
-    or a shared run of words. Returns the kept rows, and per benchmark the items indexed and per source the drops."""
+    or a shared run of words. Returns the kept rows; per benchmark the items indexed, per source the drops and per
+    source and benchmark the drops; and one record per dropped row (the benchmark, the test and the text matched)."""
     items = {bench: [content_views(s) for s in states] for bench, states in benchmark_texts().items()}
     for bench, reqs in decision_index.suite_requests(di_suite).items():
         items[f"decision-index/{bench}"] = [content_views(q["state"], *[x.get("instructions") for x in q["questions"].values()])
@@ -94,24 +96,33 @@ def drop_benchmark_overlap(train: list[Row], di_suite: Path) -> tuple[list[Row],
     print(json.dumps({"decontaminate": "indexing", "items": sum(map(len, items.values()))}), flush=True)
     seen = Counter(fingerprint(t) for its in items.values() for views in its for t in set(views))
     near = NearDupIndex()
-    for views in (v for its in items.values() for v in its):
-        for t in views:
-            if seen[fingerprint(t)] < COMMON_ITEMS:
-                near.add(t)
-    grams = NgramIndex(v for its in items.values() for v in its)
+    for bench, its in items.items():
+        for views in its:
+            for t in views:
+                if seen[fingerprint(t)] < COMMON_ITEMS:
+                    near.add(t, bench)
+    grams = NgramIndex((v for its in items.values() for v in its), (b for b, its in items.items() for _ in its))
     print(json.dumps({"decontaminate": "checking", "train_rows": len(train)}), flush=True)
-    kept, dropped = [], Counter()
+    kept, dropped, by_bench, records = [], Counter(), defaultdict(Counter), []
     for i, r in enumerate(train):
         if i % 20000 == 0:
             print(json.dumps({"decontaminate": "progress", "checked": i, "dropped": sum(dropped.values())}), flush=True)
         views = row_views(r)
-        if any(near.hits(t) for t in views) or grams.hits(views):
-            dropped[r.meta.get("ts_source") or r.source] += 1
-        else:
+        match = next(((t, *m) for t in views if (m := near.find(t))), None)
+        if match is None and (bench := grams.find(views)):
+            match = (None, bench, f"{NGRAM_WORDS}-word run")
+        if match is None:
             kept.append(r)
+            continue
+        src = r.meta.get("ts_source") or r.source
+        dropped[src] += 1
+        by_bench[src][match[1]] += 1
+        records.append({"id": r.id, "source": src, "family": r.family, "benchmark": match[1], "test": match[2],
+                        "text": (match[0] or "\n".join(views))[:300]})
     sizes = {b: len(v) for b, v in items.items()}
     print(json.dumps({"benchmark_items_indexed": sizes, "train_rows_dropped": dict(dropped)}), flush=True)
-    return kept, {"indexed": sizes, "dropped_by_source": dict(dropped)}
+    return kept, {"indexed": sizes, "dropped_by_source": dict(dropped),
+                  "dropped_by_source_benchmark": {s: dict(c) for s, c in by_bench.items()}}, records
 
 
 def main() -> None:
@@ -131,10 +142,11 @@ def main() -> None:
     splits["calib"] = sample_eval(splits["calib"], CALIB_CAP, a.seed)
     train, dropped = drop_train_overlap(splits)
     contaminated: dict = {}
+    overlap: list[dict] = []
     if not a.no_decontaminate:
         if a.decision_index is None:
             raise SystemExit("--decision-index is required to decontaminate (or pass --no-decontaminate)")
-        train, contaminated = drop_benchmark_overlap(train, a.decision_index)
+        train, contaminated, overlap = drop_benchmark_overlap(train, a.decision_index)
     splits["train"] = balance(train, TRAIN_CAP, a.seed)
 
     a.out.mkdir(parents=True, exist_ok=True)
@@ -148,6 +160,7 @@ def main() -> None:
         "test_pairs": len({r.pair_id for r in splits["test"] if r.pair_id}),
     }
     (a.out / "stats.json").write_text(json.dumps(stats, indent=1))
+    (a.out / "benchmark-overlap.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in overlap))
     lock = write_lock(a.out, splits, {"seed": a.seed, "dropped_train_near_dups": dropped,
                                       "dropped_train_benchmark_overlap": contaminated})
     print(json.dumps({k: v for k, v in lock["files"].items()}, indent=1), "\nnear-dup train rows dropped by source:",

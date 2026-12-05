@@ -15,6 +15,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
+from scipy.stats import chisquare
 from transformers import AutoTokenizer
 
 from ..prints import load_print
@@ -29,7 +30,8 @@ BENCHES = ("typed-decisions", "opendecisions", "jevbench", "decisionpivot", "bev
 DI_MIN_BENCHMARKS = 37  # the public suite of the Decision Index 0.3
 LABEL_METHOD = {"typed": "constructed", "typed_public": "gold"}
 NOUL_TRUE_RANGE = (0.35, 0.65)
-POSITION_Z_MAX = 5.0  # largest |z| of one answer position's count against uniform, per option count, shuffled rows
+POSITION_ALPHA = 1e-3  # family-wise level of the answer-position uniformity tests, Bonferroni-split across them
+POSITION_BANDS = 10  # relative-position bands pooling the option counts too sparse to test alone
 LEAK_MAX = 0.02  # share of typed rows whose correct option description appears verbatim in the state
 LEAK_MIN_CHARS = 24
 
@@ -221,6 +223,27 @@ def check_public_typed(rep: Report, splits: dict[str, list[Row]]) -> None:
            variants=dict(Counter(r.meta.get("variant") for r in rs)))
 
 
+def _position_p_values(pos: dict[int, Counter]) -> dict[str, float]:
+    """Chi-square p-values of answer positions against uniform: per option count with at least 5 expected answers per
+    position, and one test of the sparser counts pooled into POSITION_BANDS bands of relative position k/n, each band
+    expected in proportion to the positions it holds."""
+    out: dict[str, float] = {}
+    pooled_obs, pooled_exp = np.zeros(POSITION_BANDS), np.zeros(POSITION_BANDS)
+    for n, c in sorted(pos.items()):
+        tot = sum(c.values())
+        obs = np.array([c[i] for i in range(n)], dtype=float)
+        if tot >= 5 * n:
+            out[str(n)] = round(float(chisquare(obs).pvalue), 6)
+            continue
+        band = np.arange(n) * POSITION_BANDS // n
+        np.add.at(pooled_obs, band, obs)
+        np.add.at(pooled_exp, band, tot / n)
+    if pooled_exp.sum():
+        keep = pooled_exp > 0
+        out["pooled"] = round(float(chisquare(pooled_obs[keep], pooled_exp[keep]).pvalue), 6)
+    return out
+
+
 def check_render(rep: Report, splits: dict[str, list[Row]], seeds: list[int], labels: list[str]) -> None:
     """Label targets, answer-position balance and soft-label draws, from the rows themselves (any seed)."""
     train = splits["train"]
@@ -233,14 +256,11 @@ def check_render(rep: Report, splits: dict[str, list[Row]], seeds: list[int], la
             wrong += perm[k] != sampled_answer(r, seed)
             if not r.ordinal:
                 pos[len(r.options)][k] += 1
-        z = {}
-        for n, c in pos.items():
-            tot = sum(c.values())
-            e, sd = tot / n, (tot / n * (1 - 1 / n)) ** 0.5
-            z[n] = round(max(abs(c[i] - e) for i in range(n)) / sd, 2)
+        p_values = _position_p_values(pos)
         rep.ok(f"seed {seed}: target label = the drawn answer", wrong == 0, wrong=wrong)
-        rep.ok(f"seed {seed}: answer position uniform (shuffled rows)", max(z.values()) <= POSITION_Z_MAX,
-               max_abs_z_by_n_options=dict(sorted(z.items())))
+        rep.ok(f"seed {seed}: answer position uniform (shuffled rows)",
+               min(p_values.values()) >= POSITION_ALPHA / len(p_values),
+               alpha_per_test=POSITION_ALPHA / len(p_values), p_by_n_options=p_values)
     soft = [r for r in train if r.label_dist is not None]
     if soft and len(seeds) > 1:
         varied = sum(len({sampled_answer(r, s) for s in seeds}) > 1 for r in soft)

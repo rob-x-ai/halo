@@ -76,24 +76,28 @@ def _bands(sig: np.ndarray):
 class NearDupIndex:
     def __init__(self) -> None:
         self.sigs: list[np.ndarray] = []
+        self.labels: list[str] = []
         self.buckets: dict[tuple[int, bytes], list[int]] = defaultdict(list)
-        self.exact: set[str] = set()
+        self.exact: dict[str, str] = {}
 
-    def add(self, text: str) -> None:
+    def add(self, text: str, label: str = "") -> None:
         if not is_dedupable(text):
             return
-        self.exact.add(fingerprint(text))
+        self.exact.setdefault(fingerprint(text), label)
         sig = minhash(text)
         i = len(self.sigs)
         self.sigs.append(sig)
+        self.labels.append(label)
         for key in _bands(sig):
             self.buckets[key].append(i)
 
-    def hits(self, text: str) -> bool:
+    def find(self, text: str) -> tuple[str, str] | None:
+        """(label of an indexed text that `text` duplicates, "exact" or "near"), or None."""
         if not is_dedupable(text):
-            return False
-        if fingerprint(text) in self.exact:
-            return True
+            return None
+        fp = fingerprint(text)
+        if fp in self.exact:
+            return self.exact[fp], "exact"
         sig = minhash(text)
         seen = set()
         for key in _bands(sig):
@@ -102,8 +106,11 @@ class NearDupIndex:
                     continue
                 seen.add(j)
                 if float((self.sigs[j] == sig).mean()) >= NEAR_DUP:
-                    return True
-        return False
+                    return self.labels[j], "near"
+        return None
+
+    def hits(self, text: str) -> bool:
+        return self.find(text) is not None
 
 
 def _ngrams(text: str) -> np.ndarray:
@@ -116,19 +123,28 @@ def _ngrams(text: str) -> np.ndarray:
 
 
 class NgramIndex:
-    """The NGRAM_WORDS-word runs of a collection of items (each a list of texts), boilerplate runs left out."""
+    """The NGRAM_WORDS-word runs of a collection of items (each a list of texts), boilerplate runs left out; each run
+    keeps the label of the first item that has it."""
 
-    def __init__(self, items: Iterable[list[str]]) -> None:
+    def __init__(self, items: Iterable[list[str]], labels: Iterable[str] | None = None) -> None:
         per_item = [np.unique(np.concatenate([_ngrams(t) for t in texts] or [_EMPTY])) for texts in items]
-        grams, counts = np.unique(np.concatenate(per_item or [_EMPTY]), return_counts=True)
-        self.grams = grams[counts < COMMON_ITEMS]
+        self.item_labels = list(labels) if labels is not None else [""] * len(per_item)
+        owner = np.concatenate([np.full(g.size, i, dtype=np.int64) for i, g in enumerate(per_item)] or [np.zeros(0, np.int64)])
+        grams, first, counts = np.unique(np.concatenate(per_item or [_EMPTY]), return_index=True, return_counts=True)
+        keep = counts < COMMON_ITEMS
+        self.grams, self.owner = grams[keep], owner[first[keep]]
 
-    def hits(self, texts: list[str]) -> bool:
+    def find(self, texts: list[str]) -> str | None:
+        """The label of an item sharing a run of words with `texts`, or None."""
         g = np.concatenate([_ngrams(t) for t in texts] or [_EMPTY])
         if not g.size or not self.grams.size:
-            return False
+            return None
         at = np.minimum(np.searchsorted(self.grams, g), self.grams.size - 1)  # self.grams is sorted (np.unique)
-        return bool((self.grams[at] == g).any())
+        found = np.flatnonzero(self.grams[at] == g)
+        return self.item_labels[self.owner[at[found[0]]]] if found.size else None
+
+    def hits(self, texts: list[str]) -> bool:
+        return self.find(texts) is not None
 
 
 def content_views(*values: object) -> list[str]:
@@ -216,8 +232,9 @@ def class_key(r: Row) -> str:
 
 
 def balance(rows: list[Row], cap: dict[str, int], seed: int, max_ratio: float = 1.15) -> list[Row]:
-    """Per family: no class above max_ratio x the smallest class (routing keeps its natural team/escalate mix),
-    then at most cap[family] rows, drawn evenly across sources."""
+    """Per family: no class above max_ratio x the smallest class (routing keeps its natural team/escalate mix), then
+    at most cap[family] rows, each class's share of the cap in proportion to its rows, drawn evenly across sources
+    within the class (so a source with its own class mix cannot skew the classes)."""
     out = []
     by_fam: dict[str, list[Row]] = defaultdict(list)
     for r in rows:
@@ -225,23 +242,25 @@ def balance(rows: list[Row], cap: dict[str, int], seed: int, max_ratio: float = 
     for fam, rs in by_fam.items():
         rng = rng_for("balance", fam, seed)
         rng.shuffle(rs)
+        groups = [rs]
         if fam not in ("routing", "typed", "typed_public"):  # typed: drawn uniformly already; public: natural labels
             by_cls: dict[str, list[Row]] = defaultdict(list)
             for r in rs:
                 by_cls[class_key(r)].append(r)
             lim = int(min(len(v) for v in by_cls.values()) * max_ratio)
-            rs = [r for v in by_cls.values() for r in v[:lim]]
-            rng.shuffle(rs)
-        n = cap.get(fam, len(rs))
-        by_src: dict[str, list[Row]] = defaultdict(list)
-        for r in rs:
-            by_src[r.source].append(r)
-        picked: list[Row] = []
-        while len(picked) < n and any(by_src.values()):
-            for src in list(by_src):
-                if by_src[src] and len(picked) < n:
-                    picked.append(by_src[src].pop())
-        out.extend(picked)
+            groups = [v[:lim] for v in by_cls.values()]
+        n, total = cap.get(fam, len(rs)), sum(len(g) for g in groups)
+        for g in groups:
+            quota = n if len(groups) == 1 else n * len(g) // total
+            by_src: dict[str, list[Row]] = defaultdict(list)
+            for r in g:
+                by_src[r.source].append(r)
+            picked: list[Row] = []
+            while len(picked) < quota and any(by_src.values()):
+                for src in list(by_src):
+                    if by_src[src] and len(picked) < quota:
+                        picked.append(by_src[src].pop())
+            out.extend(picked)
     return out
 
 
