@@ -104,6 +104,7 @@ def drop_benchmark_overlap(train: list[Row], di_suite: Path) -> tuple[list[Row],
     grams = NgramIndex((v for its in items.values() for v in its), (b for b, its in items.items() for _ in its))
     print(json.dumps({"decontaminate": "checking", "train_rows": len(train)}), flush=True)
     kept, dropped, by_bench, records = [], Counter(), defaultdict(Counter), []
+    checked = Counter(r.meta.get("ts_source") or r.source for r in train)
     for i, r in enumerate(train):
         if i % 20000 == 0:
             print(json.dumps({"decontaminate": "progress", "checked": i, "dropped": sum(dropped.values())}), flush=True)
@@ -121,7 +122,7 @@ def drop_benchmark_overlap(train: list[Row], di_suite: Path) -> tuple[list[Row],
                         "text": (match[0] or "\n".join(views))[:300]})
     sizes = {b: len(v) for b, v in items.items()}
     print(json.dumps({"benchmark_items_indexed": sizes, "train_rows_dropped": dict(dropped)}), flush=True)
-    return kept, {"indexed": sizes, "dropped_by_source": dict(dropped),
+    return kept, {"indexed": sizes, "checked_by_source": dict(checked), "dropped_by_source": dict(dropped),
                   "dropped_by_source_benchmark": {s: dict(c) for s, c in by_bench.items()}}, records
 
 

@@ -63,6 +63,7 @@ ALIASES = {
 _GENERIC = {"datasets", "dataset", "tree", "blob", "master", "main", "resolve", "raw", "data", "test", "train", "files",
             "content", "api", "records", "github", "huggingface", "co", "com", "www", "static", "git", "parquet",
             "jsonl", "json", "csv", "zip", "download", "downloads", "refs", "convert", "default"}
+MATCHED_SHARE = 0.10  # share of a dataset's checked rows matching one benchmark that marks a common source
 _LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)]+)\)")
 _FILE = re.compile(r"\.(json|jsonl|csv|tsv|parquet|zip|gz|git|bag|pkl|db|txt|md)$", re.I)
 
@@ -181,10 +182,12 @@ def training_sources(rows: list[Row]) -> dict[str, int]:
     return dict(out)
 
 
-def compare_sources(rows: list[Row], suite: Path, overlap: list[dict] = ()) -> dict:
-    """{"shared": [{"dataset", "training_rows", "training_names", "benchmarks", "removed_matches"}], "near": [...]}.
-    A dataset is shared with a benchmark that declares it as a source, or whose items some of its rows matched
-    (`overlap`, the build's benchmark-overlap.jsonl: those rows were removed, the dataset's other rows remain)."""
+def compare_sources(rows: list[Row], suite: Path, overlap: list[dict] = (), checked: dict[str, int] | None = None) -> dict:
+    """{"shared": [{"dataset", "training_rows", "training_names", "benchmarks", "declared_by", "matched",
+    "removed_matches"}], "near": [...]}. A training dataset shares its source with a benchmark that declares it, or
+    with one that at least MATCHED_SHARE of its checked rows matched (`overlap`: the build's benchmark-overlap.jsonl,
+    `checked`: rows per source before the check): a share that large means the two were built from the same data,
+    where a few matches are a shared quote or boilerplate. Matched rows were removed either way."""
     train = training_sources(rows)
     bench = benchmark_upstream(suite)
     by_canon: dict[str, dict] = {}
@@ -194,7 +197,7 @@ def compare_sources(rows: list[Row], suite: Path, overlap: list[dict] = ()) -> d
             e = by_canon.setdefault(c, {"rows": 0, "names": set()})
             e["rows"] += n
             e["names"].add(name)
-    shared: dict[str, set[str]] = defaultdict(set)
+    declared: dict[str, set[str]] = defaultdict(set)
     near = set()
     for b, names in bench.items():
         for x in names:
@@ -202,23 +205,37 @@ def compare_sources(rows: list[Row], suite: Path, overlap: list[dict] = ()) -> d
             if not c:
                 continue
             if c in by_canon:
-                shared[c].add(b)
+                declared[c].add(b)
                 continue
             for t in by_canon:
                 lo, hi = sorted((_norm(c), _norm(t)), key=len)
                 if len(lo) >= 4 and lo in hi:
                     near.add((t, x, b))
+
+    plain = {r.source for r in rows if not r.meta.get("ts_source")}  # the build keys other rows by tasksource task
+
+    def canon_of(key: str) -> str | None:
+        return _canon(_dataset_name(None, key) if key in plain else _dataset_name(key, ""))
+
     removed: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for x in overlap:
-        typed = x["family"] == "typed_public"  # its record's source is the tasksource task name
-        c = _canon(_dataset_name(x["source"] if typed else None, "" if typed else x["source"]))
+        c = canon_of(x["source"])
         if c in by_canon:
             removed[c][_bench_name(x["benchmark"])] += 1
-    return {"shared": [{"dataset": c, "training_rows": by_canon[c]["rows"], "training_names": sorted(by_canon[c]["names"]),
-                        "benchmarks": sorted(shared.get(c, set()) | set(removed.get(c, {}))),
-                        "removed_matches": dict(sorted(removed.get(c, {}).items()))}
-                       for c in sorted(set(shared) | set(removed))],
-            "near": [{"training": t, "benchmark_source": x, "benchmark": b} for t, x, b in sorted(near)]}
+    before: dict[str, int] = defaultdict(int)
+    for key, n in (checked or {}).items():
+        if c := canon_of(key):
+            before[c] += n
+    matched = {c: {b for b, n in bs.items() if before.get(c) and n / before[c] >= MATCHED_SHARE} for c, bs in removed.items()}
+    out = []
+    for c in sorted(by_canon):
+        bs = declared.get(c, set()) | matched.get(c, set())
+        if bs:
+            out.append({"dataset": c, "training_rows": by_canon[c]["rows"], "training_names": sorted(by_canon[c]["names"]),
+                        "benchmarks": sorted(bs), "declared_by": sorted(declared.get(c, set())),
+                        "matched": {b: round(removed[c][b] / before[c], 3) for b in sorted(matched.get(c, set()))},
+                        "removed_matches": dict(sorted(removed.get(c, {}).items()))})
+    return {"shared": out, "near": [{"training": t, "benchmark_source": x, "benchmark": b} for t, x, b in sorted(near)]}
 
 
 def shared_sources_text(report: dict) -> str:
@@ -232,12 +249,12 @@ def main() -> None:
     ap.add_argument("--suite", type=Path, required=True, help="the imported Decision Index suite folder (suite-0.3)")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
-    audit = a.data / "benchmark-overlap.jsonl"
-    overlap = [json.loads(x) for x in audit.read_text().splitlines() if x.strip()] if audit.exists() else []
-    report = compare_sources(read_rows(a.data / "train.jsonl"), a.suite, overlap)
+    overlap = [json.loads(x) for x in (a.data / "benchmark-overlap.jsonl").read_text().splitlines() if x.strip()]
+    checked = json.loads((a.data / "lock.json").read_text())["dropped_train_benchmark_overlap"]["checked_by_source"]
+    report = compare_sources(read_rows(a.data / "train.jsonl"), a.suite, overlap, checked)
     a.out.write_text(json.dumps(report, indent=1))
     for s in report["shared"]:
-        print(f"{s['dataset']:<28} {s['training_rows']:>6}  {', '.join(s['benchmarks'])[:150]}  removed {s['removed_matches']}")
+        print(f"{s['dataset']:<28} {s['training_rows']:>6}  declared by {s['declared_by']}  matched {s['matched']}")
     print(f"near (review): {len(report['near'])}")
     for n in report["near"]:
         print("  ", n)

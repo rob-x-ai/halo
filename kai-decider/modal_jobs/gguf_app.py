@@ -32,6 +32,7 @@ OLLAMA_VERSION = "v0.40.21"
 PRINT = "prints/kai-decider-30b-glimmer.yaml"
 QUANTS = ("Q8_0", "Q4_K_M")
 DI_KIT_REPO, DI_KIT_COMMIT = "apolinario/decision-index", "25c6ec7b6b5f44a216c63c3a700de3a9c6d6699d"
+GPU_LIMIT = int(os.environ.get("KAI_GPU_LIMIT", "10"))  # the Modal workspace's concurrent GPU limit
 DI_SUITE = "/results/di/suite-0.3"  # this account's own import of the suite, never redistributed
 
 app = modal.App("kai-decider-gguf")
@@ -369,7 +370,7 @@ def _sync_to_volume(src: Path, dst: Path, stop) -> None:
 
 
 @app.function(image=image, gpu="RTX-PRO-6000", volumes=VOLS, timeout=24 * 3600, cpu=8, memory=131072,
-              ephemeral_disk=524288, retries=2)
+              ephemeral_disk=524288, retries=2, max_containers=GPU_LIMIT)
 def di_shard(model: str, label: str, shard: int, shards: int, server: str = "llama-server", num_ctx: int = 65536,
              parallel: int = 16, limit: int = 0) -> dict:
     """Shard `shard` of `shards` of the Decision Index edition's rows through /v1/systemone (see _serve), one request
@@ -450,10 +451,10 @@ def main(model: str = "meta-models/Muse-Glimmer-30B", name: str = "glimmer-base"
 
 
 @app.local_entrypoint()
-def di_suite(model: str, label: str, shards: int = 16, server: str = "llama-server", num_ctx: int = 65536,
+def di_suite(model: str, label: str, shards: int = 8, server: str = "llama-server", num_ctx: int = 65536,
              parallel: int = 16, limit: int = 0) -> None:
     """The whole Decision Index 0.3 edition for `model` (a GGUF path in the volume or an Ollama library tag) on
-    `shards` RTX PRO 6000s, then the kit's score and the latency gate: /results/di/runs/<label>/report.json. `limit`
+    `shards` RTX PRO 6000s (at most GPU_LIMIT at once, the others queue), then the kit's score and the latency gate: /results/di/runs/<label>/report.json. `limit`
     caps each shard's requests (a smoke run; its index is not complete)."""
     for status in di_shard.starmap([(model, label, k, shards, server, num_ctx, parallel, limit) for k in range(shards)]):
         print(json.dumps(status), flush=True)

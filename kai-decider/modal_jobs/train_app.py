@@ -28,6 +28,7 @@ EXPORT = Path(os.environ.get("KAI_EXPORT", DATA_ROOT / "export" / "v1-glimmer"))
 CONFIG = os.environ.get("KAI_TRAIN_CONFIG", "configs/halo/sft-kai-decider-30b-glimmer.yaml")
 IMAGE = os.environ.get("KAI_HALO_IMAGE", "public.ecr.aws/whitecircle/halo:blackwell-1.3.0")
 GPUS = int(os.environ.get("KAI_GPUS", "8"))
+GPU_LIMIT = int(os.environ.get("KAI_GPU_LIMIT", "10"))  # the Modal workspace's concurrent GPU limit
 
 app = modal.App("kai-decider-train")
 vol = modal.Volume.from_name("kai-train", create_if_missing=True, version=2)
@@ -149,13 +150,18 @@ def soup_one(runs: list[str], out: str) -> str:
 
 @app.local_entrypoint()
 def seeds(prefix: str, seeds: str = "0,1,2", extra: str = "") -> None:
-    """Trains one run per seed in parallel, then merges each adapter: <prefix>-s<seed> on the volume."""
+    """Trains one run per seed, as many at once as GPU_LIMIT holds (one at a time on 10 GPUs), then merges each
+    adapter: <prefix>-s<seed> on the volume."""
     runs = {int(x): f"{prefix}-s{x}" for x in seeds.split(",")}
-    # a per-seed export (EXPORT/s<seed>/train.jsonl) when there is one, else the shared export
-    calls = {k: train.spawn(r, f"--seed={k} {extra}".strip(),
-                            f"s{k}" if (EXPORT / f"s{k}" / "train.jsonl").exists() else "")
-             for k, r in runs.items()}
-    failed = [runs[k] for k, c in calls.items() if c.get() != 0]
+    at_once = max(1, GPU_LIMIT // GPUS)
+    failed = []
+    keys = list(runs)
+    for i in range(0, len(keys), at_once):
+        # a per-seed export (EXPORT/s<seed>/train.jsonl) when there is one, else the shared export
+        calls = {k: train.spawn(runs[k], f"--seed={k} {extra}".strip(),
+                                f"s{k}" if (EXPORT / f"s{k}" / "train.jsonl").exists() else "")
+                 for k in keys[i:i + at_once]}
+        failed += [runs[k] for k, c in calls.items() if c.get() != 0]
     if failed:
         raise SystemExit(f"training failed: {failed}")
     for r, out in zip(runs.values(), merge_one.map(list(runs.values()))):
