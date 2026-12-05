@@ -58,6 +58,7 @@ ALIASES = {
     "hellaswag": "HellaSwag", "winogrande": "WinoGrande",
     "xlamfunctioncalling60k": "xLAM function calling (APIGen)", "apigen": "xLAM function calling (APIGen)",
     "dynabench": "DynaBench", "measuringhatespeech": "Measuring Hate Speech",
+    "medqa": "MedQA (USMLE)", "medqausmle4optionshf": "MedQA (USMLE)", "quality": "QuALITY", "winodict": "WinoDict",
 }
 # URL path parts that name a host, an owner's layout or a file, not a dataset
 _GENERIC = {"datasets", "dataset", "tree", "blob", "master", "main", "resolve", "raw", "data", "test", "train", "files",
@@ -229,7 +230,9 @@ def compare_sources(rows: list[Row], suite: Path, overlap: list[dict] = (), chec
     matched = {c: {b for b, n in bs.items() if before.get(c) and n / before[c] >= MATCHED_SHARE} for c, bs in removed.items()}
     out = []
     for c in sorted(by_canon):
-        bs = declared.get(c, set()) | matched.get(c, set())
+        dec = declared.get(c, set())
+        # a matched benchmark already named by one of its declaring sections ("BEV: Spam detection") adds nothing
+        bs = dec | {b for b in matched.get(c, set()) if not any(d == b or d.startswith(f"{b}:") for d in dec)}
         if bs:
             out.append({"dataset": c, "training_rows": by_canon[c]["rows"], "training_names": sorted(by_canon[c]["names"]),
                         "benchmarks": sorted(bs), "declared_by": sorted(declared.get(c, set())),
