@@ -39,8 +39,10 @@ def _with_code(img: modal.Image) -> modal.Image:
             .add_local_dir(DATA, "/data", ignore=["**/._*"]))
 
 
-hf_image = _with_code(modal.Image.debian_slim(python_version="3.12").pip_install(
-    "torch>=2.8", "transformers==5.24.1", "accelerate", "datasets", "numpy", "pyyaml", "huggingface_hub"))
+hf_base = modal.Image.debian_slim(python_version="3.12").pip_install(
+    "torch>=2.8", "transformers==5.24.1", "accelerate", "datasets", "numpy", "pyyaml", "huggingface_hub")
+hf_image = _with_code(hf_base)
+general_image = _with_code(hf_base.pip_install("lm-eval[ifeval]==0.4.13"))
 strands_image = _with_code(modal.Image.debian_slim(python_version="3.12").pip_install(
     "strands-decider==0.4.0", "transformers==5.24.1", "datasets", "numpy", "pyyaml"))
 pplx_image = _with_code(modal.Image.debian_slim(python_version="3.12").pip_install(
@@ -91,12 +93,28 @@ def eval_pplx(model: str, seed: int, limit: int | None, latency: int, out: str, 
     return _run("pplx", model, seed, limit, latency, out, fit_t)
 
 
+@app.function(image=general_image, **KW)
+def eval_general(model: str, out: str, limit: int | None) -> str:
+    cmd = [sys.executable, "-m", "kai_decider.eval.general", "--print", PRINT, "--model", model,
+           "--out", f"/results/{out}"]
+    if limit:
+        cmd += ["--limit", str(limit)]
+    p = subprocess.run(cmd, cwd="/root/kai", capture_output=True, text=True)
+    print(p.stderr[-4000:], file=sys.stderr)
+    results.commit()
+    hf_cache.commit()
+    if p.returncode:
+        raise RuntimeError(f"general eval failed ({p.returncode}): {p.stderr[-2000:]}")
+    return p.stdout.strip().splitlines()[-1]
+
+
 FN = {"hf": eval_hf, "strands": eval_strands, "pplx": eval_pplx}
 
 
 @app.local_entrypoint()
 def main(which: str = "glimmer-base", seed: int = 0, limit: int = 0, latency: int = 100, model: str = "",
-         fit_t: bool = False):
+         fit_t: bool = False, general: bool = False):
+    """--general runs the regression check (IFEval + MMLU) instead of the decision eval; --limit caps IFEval."""
     if which == "all-baselines":
         names = [k for k in MODELS]
     elif which == "custom":
@@ -110,6 +128,12 @@ def main(which: str = "glimmer-base", seed: int = 0, limit: int = 0, latency: in
         else:
             scorer, mid, img = MODELS[name]
         label = Path(model).name if name == "custom" else name
+        if general:
+            if scorer != "hf":
+                raise SystemExit(f"{name}: the regression check runs on chat models only (hf scorer)")
+            calls.append((name, eval_general.spawn(mid, f"general-{label}{'-l' + str(limit) if limit else ''}.json",
+                                                   limit or None)))
+            continue
         out = f"{TAG}-{label}-s{seed}.json"
         calls.append((name, FN[img].spawn(mid, seed, limit or None, latency, out, fit_t)))
     for name, c in calls:

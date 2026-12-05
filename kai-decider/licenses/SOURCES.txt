@@ -1,0 +1,3 @@
+muse-spark-open-license.txt: LICENSE.md of meta-models/Muse-Spark-Open-816B-A42B at revision a604fa753b672b5dca3304d8648cf756120e29db,
+with the Muse Spark Open Usage Policy as its Exhibit A. Every KAI Decider print is a Derivative under it:
+it ships with each model and dataset as LICENSE-MUSE-SPARK-OPEN.md, and each card displays "Built with Muse Spark Open".
