@@ -183,7 +183,7 @@ def training_sources(rows: list[Row]) -> dict[str, int]:
 
 
 def compare_sources(rows: list[Row], suite: Path, overlap: list[dict] = (), checked: dict[str, int] | None = None) -> dict:
-    """{"shared": [{"dataset", "training_rows", "training_names", "benchmarks", "declared_by", "matched",
+    """{"matched_share", "shared": [{"dataset", "training_rows", "training_names", "benchmarks", "declared_by", "matched",
     "removed_matches"}], "near": [...]}. A training dataset shares its source with a benchmark that declares it, or
     with one that at least MATCHED_SHARE of its checked rows matched (`overlap`: the build's benchmark-overlap.jsonl,
     `checked`: rows per source before the check): a share that large means the two were built from the same data,
@@ -235,7 +235,8 @@ def compare_sources(rows: list[Row], suite: Path, overlap: list[dict] = (), chec
                         "benchmarks": sorted(bs), "declared_by": sorted(declared.get(c, set())),
                         "matched": {b: round(removed[c][b] / before[c], 3) for b in sorted(matched.get(c, set()))},
                         "removed_matches": dict(sorted(removed.get(c, {}).items()))})
-    return {"shared": out, "near": [{"training": t, "benchmark_source": x, "benchmark": b} for t, x, b in sorted(near)]}
+    return {"matched_share": MATCHED_SHARE, "shared": out,
+            "near": [{"training": t, "benchmark_source": x, "benchmark": b} for t, x, b in sorted(near)]}
 
 
 def shared_sources_text(report: dict) -> str:

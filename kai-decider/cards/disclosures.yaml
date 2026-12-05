@@ -1,7 +1,7 @@
 # Statements every KAI Decider card carries (model card and dataset card), included verbatim by the card renderer.
-# Placeholders in braces are filled from the build, never by hand: {benchmark_drops} from the dataset lock
-# (dropped_train_benchmark_overlap), {shared_sources} from compare_sources() over the training sources and the
-# benchmarks' declared upstream datasets.
+# Placeholders in braces are filled from the build by kai_decider.cards, never by hand: {benchmark_drops} from the
+# dataset lock (dropped_train_benchmark_overlap), {shared_sources} and {matched_share} from the build's
+# shared-sources.json (kai_decider.sources).
 
 competition: "Made for the White Circle Halo Competition."
 
@@ -16,9 +16,10 @@ benchmark_exposure: >-
   fields of a JSON state, and an instruction's text after its first line): by exact hash, by MinHash near-duplicate
   match (character 5-grams, threshold 0.7) and by any shared run of 13 words. Every match was dropped:
   {benchmark_drops} rows, counted per source in the dataset lock. No benchmark item is in the training data.
-  Source-level overlap remains: the training mix contains other examples of public datasets that these benchmarks
-  declare as their sources, through the programmatic families and the tasksource typed decisions. Each shared dataset,
-  with the benchmarks built from it: {shared_sources}. Among them are BANKING77 and CLINC150, whose test splits are
+  Source-level overlap remains: the training mix contains other examples of public datasets these benchmarks are built
+  from, through the programmatic families and the tasksource typed decisions. A dataset counts as shared when a
+  benchmark declares it as a source, or when the check above matched at least {matched_share} of its checked training
+  rows to that benchmark. Each shared dataset, with its benchmarks: {shared_sources}. Among them are BANKING77 and CLINC150, whose test splits are
   Decision Index benchmarks, used as intent classification over the full label set (77 and 151 options). Scores on the
   benchmarks named there are therefore not zero-shot at the dataset level. Typed Decisions, OpenDecisions, JevBench and
   DecisionPivot's core track declare no upstream dataset: they are constructed.
