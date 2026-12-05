@@ -1,7 +1,7 @@
 """Scores models on the locked held-out set on Modal, every model on the same GPU type (H200) for comparable latency.
 
-    KAI_DATA=../../data/v1 modal run modal_jobs/eval_app.py --which glimmer-base --seed 0
-    modal run modal_jobs/eval_app.py --which all-baselines --limit 600
+    KAI_DATA=../../data/v1 modal run --detach modal_jobs/eval_app.py --which glimmer-base --seed 0
+    modal run --detach modal_jobs/eval_app.py --which all-baselines --limit 600
 
 Results land in the `kai-results` volume as <tag>-<which>-s<seed>.json, with every row's probabilities.
 """

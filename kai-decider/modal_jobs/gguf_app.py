@@ -2,8 +2,8 @@
 files (transformers' decision pipeline), and GGUFs that llama.cpp's granite-switch reader and Ollama serve on
 /v1/systemone.
 
-    modal run modal_jobs/gguf_app.py::main --model meta-models/Muse-Glimmer-30B --name glimmer-base     # dry run, base
-    modal run modal_jobs/gguf_app.py::main --model /mnt/kai/v1-soup/merged --name kai-decider-30b-glimmer \
+    modal run --detach modal_jobs/gguf_app.py::main --model meta-models/Muse-Glimmer-30B --name glimmer-base     # dry run, base
+    modal run --detach modal_jobs/gguf_app.py::main --model /mnt/kai/v1-soup/merged --name kai-decider-30b-glimmer \
         --temperatures '{"noul": 1.1, "choice": 1.0, "score": 1.05}'
 
 Steps, with the tools the runtimes ship: decision_files writes decision.json, decision_template.jinja and the

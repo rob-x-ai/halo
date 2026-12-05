@@ -2,9 +2,9 @@
 
     # export the locked train split for the print first:
     python -m kai_decider.data.export --data ../../data/v1 --print prints/kai-decider-30b-glimmer.yaml --out ../../data/export/v1-glimmer
-    KAI_EXPORT=../../data/export/v1-glimmer modal run modal_jobs/train_app.py::train --run v1-s0
-    modal run modal_jobs/train_app.py::smoke                      # 20 steps on one GPU, to check the stack
-    modal run modal_jobs/train_app.py::merge --run v1-s0          # adapter -> standalone checkpoint on the volume
+    KAI_EXPORT=../../data/export/v1-glimmer modal run --detach modal_jobs/train_app.py::train --run v1-s0
+    modal run --detach modal_jobs/train_app.py::smoke                      # 20 steps on one GPU, to check the stack
+    modal run --detach modal_jobs/train_app.py::merge --run v1-s0          # adapter -> standalone checkpoint on the volume
 
 The Halo checkout is mounted (not copied into the image) at /halo with PYTHONPATH pointing at it, so the image's own
 /workspace copy of Halo 1.3.0 is never imported. Checkpoints, merged models and the HF cache live on the `kai-train`
