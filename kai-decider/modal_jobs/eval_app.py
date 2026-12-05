@@ -21,6 +21,7 @@ DATA_ROOT = Path(os.environ.get("KAI_DATA_ROOT", REPO.parent.parent / "data"))
 DATA = os.environ.get("KAI_DATA", str(DATA_ROOT / "v1"))
 TAG = os.environ.get("KAI_TAG", Path(DATA).name)
 GPU = os.environ.get("KAI_EVAL_GPU", "H200")
+GPU_LIMIT = int(os.environ.get("KAI_GPU_LIMIT", "10"))  # GPUs this launch may hold at once (one per job)
 PRINT = "prints/kai-decider-30b-glimmer.yaml"
 
 app = modal.App("kai-decider-eval")
@@ -180,7 +181,7 @@ def main(which: str = "glimmer-base", seed: int = 0, limit: int = 0, latency: in
         names = ["custom"]
     else:
         names = which.split(",")
-    calls = []
+    jobs = []
     for name in names:
         if name == "custom":  # a Hub id, or a merged print on the kai-train volume (/mnt/kai/merged/<run>)
             scorer, mid, img = "hf", model, "hf"
@@ -190,23 +191,25 @@ def main(which: str = "glimmer-base", seed: int = 0, limit: int = 0, latency: in
         if bench:
             for b in (SO_BENCHES if bench == "all" else bench.split(",")):
                 out = f"so-{b}-{label}-s{seed}{'-l' + str(limit) if limit else ''}.json"
-                calls.append((f"{name} {b}", SO_FN[img].spawn(mid, b, seed, out, limit or None)))
+                jobs.append((f"{name} {b}", SO_FN[img], (mid, b, seed, out, limit or None)))
             continue
         if external:
             if scorer != "hf":
                 raise SystemExit(f"{name}: Typed Decisions runs through the hf scorer here; Strands posts its own")
-            calls.append((name, eval_external.spawn(mid, seed, f"typed-decisions-{label}-s{seed}.json", limit or None)))
+            jobs.append((name, eval_external, (mid, seed, f"typed-decisions-{label}-s{seed}.json", limit or None)))
             continue
         if general:
             if scorer != "hf":
                 raise SystemExit(f"{name}: the regression check runs on chat models only (hf scorer)")
-            calls.append((name, eval_general.spawn(mid, f"general-{label}{'-l' + str(limit) if limit else ''}.json",
-                                                   limit or None)))
+            jobs.append((name, eval_general, (mid, f"general-{label}{'-l' + str(limit) if limit else ''}.json",
+                                              limit or None)))
             continue
         out = f"{TAG}-{label}-s{seed}.json"
-        calls.append((name, FN[img].spawn(mid, seed, limit or None, latency, out, fit_t)))
-    for name, c in calls:
-        try:
-            print(name, c.get())
-        except Exception as e:  # one failed baseline must not hide the others
-            print(name, "FAILED", str(e)[:1500])
+        jobs.append((name, FN[img], (mid, seed, limit or None, latency, out, fit_t)))
+    for i in range(0, len(jobs), GPU_LIMIT):
+        calls = [(name, fn.spawn(*args)) for name, fn, args in jobs[i:i + GPU_LIMIT]]
+        for name, c in calls:
+            try:
+                print(name, c.get())
+            except Exception as e:  # one failed baseline must not hide the others
+                print(name, "FAILED", str(e)[:1500])
