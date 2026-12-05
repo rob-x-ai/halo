@@ -88,8 +88,9 @@ def upload(folder: Path, repo: str) -> None:
     api = HfApi()
     if not api.model_info(repo).private:
         raise SystemExit(f"{repo} is public: releases go to a private repo until the owner publishes it")
-    api.upload_large_folder(repo_id=repo, repo_type="model", folder_path=folder, private=True,
-                            ignore_patterns=["._*", "**/._*", ".DS_Store", "**/.DS_Store"])
+    # one commit; Xet storage dedupes chunks, so a rerun after an interruption sends only what is missing
+    api.upload_folder(repo_id=repo, repo_type="model", folder_path=folder, commit_message=f"{folder.name} release",
+                      ignore_patterns=["._*", "**/._*", ".DS_Store", "**/.DS_Store", ".cache/**"])
 
 
 def main() -> None:
