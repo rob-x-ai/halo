@@ -1,8 +1,8 @@
 """The Decision Index public suite (apolinario/decision-index), as the kit rebuilds and imports it on this machine.
 
 The suite is not redistributed: `decision-index suite rebuild` builds it from pinned sources and `suite import`
-stages it, hash-checked, in a suite folder (suite-0.3/). This module reads that folder: every request, for
-decontamination, and a uniform sample of them for latency.
+stages it in a suite folder (suite-0.3/). This module reads that folder through the kit's own Suite, hash-checked:
+every request in its files for decontamination, and a uniform sample of the requests the edition scores for latency.
 
     python -m kai_decider.eval.decision_index --suite ~/decision-index/suite-0.3 --n 1500 --out latency-sample.jsonl
 """
@@ -10,32 +10,33 @@ decontamination, and a uniform sample of them for latency.
 from __future__ import annotations
 
 import argparse
-import gzip
 import json
 import random
 from pathlib import Path
 
-KIT_REPO, KIT_COMMIT = "apolinario/decision-index", "25c6ec7b6b5f44a216c63c3a700de3a9c6d6699d"
-ROWS_FILES = ("selected-rows.jsonl.gz", "added-rows.jsonl.gz", "gsm8k-rows.jsonl.gz")  # suite 0.3
+from decision_index.runner import iter_rows
+from decision_index.suite.io import Suite
 
 
-def suite_requests(suite: Path) -> dict[str, list[dict]]:
-    """{benchmark: [{"state", "questions"}]} of every request of the imported suite."""
-    missing = [f for f in ROWS_FILES if not (Path(suite) / f).exists()]
-    if missing:
-        raise FileNotFoundError(f"{suite} lacks {missing}: run `decision-index suite rebuild` and `suite import`")
+def _suite(path: Path) -> Suite:
+    suite = Suite(path)
+    suite.verify()  # raises unless every rows file matches the edition's frozen hashes
+    return suite
+
+
+def suite_requests(path: Path) -> dict[str, list[dict]]:
+    """{benchmark: [{"state", "questions"}]} of every request in the suite's files, retired and excluded rows
+    included: training stays clear of all of them."""
     out: dict[str, list[dict]] = {}
-    for f in ROWS_FILES:
-        with gzip.open(Path(suite) / f, "rt", encoding="utf-8") as fh:
-            for line in fh:
-                row = json.loads(line)
-                out.setdefault(row["_evaluation"]["dataset"], []).append({"state": row["state"], "questions": row["questions"]})
+    for row in iter_rows(_suite(path).row_paths):
+        out.setdefault(row["_evaluation"]["dataset"], []).append({"state": row["state"], "questions": row["questions"]})
     return dict(sorted(out.items()))
 
 
-def latency_sample(suite: Path, n: int, seed: int = 0) -> list[dict]:
-    """`n` requests drawn uniformly over every request of the suite, each tagged with its benchmark."""
-    pool = [{"benchmark": b, **r} for b, reqs in suite_requests(suite).items() for r in reqs]
+def latency_sample(path: Path, n: int, seed: int = 0) -> list[dict]:
+    """`n` requests drawn uniformly over the requests the edition scores, each tagged with its benchmark."""
+    pool = [{"benchmark": r["_evaluation"]["dataset"], "run_id": r["_evaluation"]["run_id"], "state": r["state"],
+             "questions": r["questions"]} for r in _suite(path).rows(apply_exclusions=True)]
     return random.Random(seed).sample(pool, min(n, len(pool)))
 
 
@@ -47,7 +48,8 @@ def main() -> None:
     a = ap.parse_args()
     reqs = latency_sample(a.suite, a.n)
     a.out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in reqs))
-    print(json.dumps({"requests": len(reqs), "questions_mean": sum(len(r["questions"]) for r in reqs) / len(reqs)}))
+    print(json.dumps({"requests": len(reqs), "benchmarks": len({r["benchmark"] for r in reqs}),
+                      "questions_mean": sum(len(r["questions"]) for r in reqs) / len(reqs)}))
 
 
 if __name__ == "__main__":

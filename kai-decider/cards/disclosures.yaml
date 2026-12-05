@@ -10,8 +10,9 @@ built_with: "Built with Muse Spark Open."
 # Decided with the participant on 2026-12-05: disclose source-level overlap with the public benchmarks.
 benchmark_exposure: >-
   The public benchmarks reported here (Typed Decisions, OpenDecisions, JevBench public tiers, DecisionPivot, BEV, and
-  every benchmark of the Decision Index public suite) are used for evaluation only. Before training, every training row
-  was checked against every item of all of them, on each text of the row and of the item (state, question, the string
+  every benchmark of the Decision Index public suite, edition 0.3) are used for evaluation only. Before training, every training row
+  was checked against every item of all of them (for the Decision Index, every row of the suite's files, retired
+  benchmarks included), on each text of the row and of the item (state, question, the string
   fields of a JSON state, and an instruction's text after its first line): by exact hash, by MinHash near-duplicate
   match (character 5-grams, threshold 0.7) and by any shared run of 13 words. Every match was dropped:
   {benchmark_drops} rows, counted per source in the dataset lock. No benchmark item is in the training data.

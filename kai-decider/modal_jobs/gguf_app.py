@@ -2,8 +2,8 @@
 files (transformers' decision pipeline), and GGUFs that llama.cpp's granite-switch reader and Ollama serve on
 /v1/systemone.
 
-    modal run modal_jobs/gguf_app.py --model meta-models/Muse-Glimmer-30B --name glimmer-base     # dry run, base
-    modal run modal_jobs/gguf_app.py --model /mnt/kai/v1-soup/merged --name kai-decider-30b-glimmer \
+    modal run modal_jobs/gguf_app.py::main --model meta-models/Muse-Glimmer-30B --name glimmer-base     # dry run, base
+    modal run modal_jobs/gguf_app.py::main --model /mnt/kai/v1-soup/merged --name kai-decider-30b-glimmer \
         --temperatures '{"noul": 1.1, "choice": 1.0, "score": 1.05}'
 
 Steps, with the tools the runtimes ship: decision_files writes decision.json, decision_template.jinja and the
@@ -21,6 +21,7 @@ import os
 import subprocess
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 import modal
@@ -30,6 +31,8 @@ LLAMA_CPP_TAG = "b12973"
 OLLAMA_VERSION = "v0.40.21"
 PRINT = "prints/kai-decider-30b-glimmer.yaml"
 QUANTS = ("Q8_0", "Q4_K_M")
+DI_KIT_REPO, DI_KIT_COMMIT = "apolinario/decision-index", "25c6ec7b6b5f44a216c63c3a700de3a9c6d6699d"
+DI_SUITE = "/results/di/suite-0.3"  # this account's own import of the suite, never redistributed
 
 app = modal.App("kai-decider-gguf")
 hf_cache = modal.Volume.from_name("kai-hf-cache", create_if_missing=True)
@@ -55,7 +58,8 @@ image = (
     .pip_install("torch==2.10.0", index_url="https://download.pytorch.org/whl/cu128")
     .pip_install("transformers==5.26.0", "accelerate", "safetensors", "sentencepiece", "numpy", "pyyaml", "tqdm",
                  "datasets", "huggingface_hub", "protobuf")
-    .run_commands("pip install -e /opt/llama.cpp/gguf-py")
+    .run_commands("pip install -e /opt/llama.cpp/gguf-py", "pip install 'httpx>=0.27,<1'",
+                  f"pip install --no-deps 'decision-index @ git+https://github.com/{DI_KIT_REPO}@{DI_KIT_COMMIT}'")
     .env(ENV)
     .add_local_dir(REPO / "kai_decider", "/root/kai/kai_decider", ignore=["**/._*", "**/__pycache__"])
     .add_local_dir(REPO / "prints", "/root/kai/prints", ignore=["**/._*"])
@@ -192,16 +196,20 @@ def redecorate(name: str, temperatures: str = "", quants: str = "bf16,Q8_0,Q4_K_
     return {"files": sorted(p.name for p in out.iterdir())}
 
 
-def _ollama(name: str, gguf: Path) -> str:
-    """Serves the GGUF with Ollama; returns `ollama show`, which must list the decision capability."""
+def _ollama(model: str, tag: str) -> str:
+    """Starts Ollama and makes `model` servable: a GGUF path imported as `tag`, or a library tag (then `tag` itself)
+    pulled. Returns `ollama show`, which must list the decision capability."""
     subprocess.Popen(["ollama", "serve"], stdout=open("/tmp/ollama.log", "w"), stderr=subprocess.STDOUT)
     for _ in range(60):
         if subprocess.run(["ollama", "list"], capture_output=True).returncode == 0:
             break
         time.sleep(1)
-    Path("/tmp/Modelfile").write_text(f"FROM {gguf}\n")
-    _sh(["ollama", "create", name, "-f", "/tmp/Modelfile"])
-    show = subprocess.run(["ollama", "show", name], capture_output=True, text=True, check=True).stdout
+    if model.startswith("/"):
+        Path("/tmp/Modelfile").write_text(f"FROM {model}\n")
+        _sh(["ollama", "create", tag, "-f", "/tmp/Modelfile"])
+    else:
+        _sh(["ollama", "pull", tag])
+    show = subprocess.run(["ollama", "show", tag], capture_output=True, text=True, check=True).stdout
     print(show, flush=True)
     return show
 
@@ -221,7 +229,7 @@ def parity(model: str, name: str, quant: str = "Q8_0", limit: int = 40, temperat
 
     temps = _temperatures(model, temperatures)
     gguf = Path("/gguf") / name / f"{name}-{quant}.gguf"
-    show = _ollama(name, gguf)
+    show = _ollama(str(gguf), name)
     report: dict = {"ollama_show_lists_decision": "decision" in show.lower(), "gguf": str(gguf), "benches": {}}
     runs = {}
     for bench in ("typed-decisions", "opendecisions", "jevbench"):
@@ -250,21 +258,8 @@ def bench_ollama(model: str, label: str, benches: str = "typed-decisions,opendec
                  limit: int = 0, seed: int = 0) -> dict:
     """The public System One benchmarks through Ollama's /v1/systemone: `model` is an Ollama library tag (pulled, e.g.
     clef) or a GGUF in the kai-gguf volume (imported). Results as /results/so-<bench>-<label>-s<seed>.json."""
-    subprocess.Popen(["ollama", "serve"], stdout=open("/tmp/ollama.log", "w"), stderr=subprocess.STDOUT)
-    for _ in range(60):
-        if subprocess.run(["ollama", "list"], capture_output=True).returncode == 0:
-            break
-        time.sleep(1)
-    if model.startswith("/gguf/"):
-        _ollama_create = Path("/tmp/Modelfile")
-        _ollama_create.write_text(f"FROM {model}\n")
-        _sh(["ollama", "create", label, "-f", str(_ollama_create)])
-        tag = label
-    else:
-        _sh(["ollama", "pull", model])
-        tag = model
-    show = subprocess.run(["ollama", "show", tag], capture_output=True, text=True, check=True).stdout
-    print(show, flush=True)
+    tag = label if model.startswith("/") else model
+    show = _ollama(model, tag)
     heads = {}
     for bench in benches.split(","):
         out = f"/results/so-{bench}-{label}-s{seed}{f'-l{limit}' if limit else ''}.json"
@@ -291,29 +286,38 @@ def _wait_http(url: str, seconds: int = 900) -> None:
     raise TimeoutError(f"{url} did not answer in {seconds} s")
 
 
+def _serve(model: str, tag: str, server: str, num_ctx: int, parallel: int, ubatch: int = 2048) -> str:
+    """Serves `model` on /v1/systemone and returns the base URL. ollama: a GGUF path imported as `tag`, or a library
+    tag pulled. llama-server: a GGUF path, on llama.cpp b12973, the build Ollama bundles; it also answers a request
+    whose state is "", which Ollama refuses ("state must not be empty"). The context holds any request whole (the
+    board forbids truncation); `parallel` slots in one unified KV pool let llama.cpp evaluate a request's shared
+    prompt prefix once."""
+    if server == "ollama":
+        os.environ.update(OLLAMA_CONTEXT_LENGTH=str(num_ctx), OLLAMA_NUM_PARALLEL=str(parallel), OLLAMA_KEEP_ALIVE="-1")
+        _ollama(model, tag)
+        return "http://127.0.0.1:11434"
+    if server != "llama-server":
+        raise ValueError(f"server is ollama or llama-server, not {server!r}")
+    subprocess.Popen(["/opt/llama.cpp/build/bin/llama-server", "-m", model, "--alias", tag, "-ngl", "999", "-c",
+                      str(num_ctx), "--port", "8080", "-fa", "on", "-np", str(parallel), "-kvu", "-ub", str(ubatch),
+                      "-b", str(max(ubatch, 2048))], stdout=open("/tmp/llama.log", "w"), stderr=subprocess.STDOUT)
+    _wait_http("http://127.0.0.1:8080/health")
+    return "http://127.0.0.1:8080"
+
+
 @app.function(image=image, gpu="RTX-PRO-6000", volumes=VOLS, timeout=6 * 3600, cpu=8, memory=131072, ephemeral_disk=524288)
 def latency(name: str, quant: str = "Q4_K_M", requests: str = "/results/di/latency-sample.jsonl", server: str = "ollama",
-            ctx: int = 65536, parallel: int = 16, ubatch: int = 2048) -> dict:
+            num_ctx: int = 65536, parallel: int = 16, ubatch: int = 2048) -> dict:
     """Wall time of each request of `requests` ({"state", "questions"} per line), one at a time against /v1/systemone,
     as the Decision Index maintainers measure it (one RTX PRO 6000, one process). server: ollama or llama-server.
     `parallel` slots let llama.cpp evaluate the shared prompt prefix of a request's questions once (one unified KV
-    pool of `ctx` tokens)."""
+    pool of `num_ctx` tokens)."""
     import urllib.request
 
     import numpy as np
 
     gguf = Path("/gguf") / name / f"{name}-{quant}.gguf"
-    if server == "ollama":
-        os.environ["OLLAMA_CONTEXT_LENGTH"] = str(ctx)  # the board forbids truncation: the context holds any request
-        os.environ["OLLAMA_NUM_PARALLEL"] = str(parallel)
-        _ollama(name, gguf)
-        url, model = "http://127.0.0.1:11434/v1/systemone", name
-    else:
-        subprocess.Popen(["/opt/llama.cpp/build/bin/llama-server", "-m", str(gguf), "-ngl", "999", "-c", str(ctx),
-                          "--port", "8080", "-fa", "on", "-np", str(parallel), "-kvu", "-ub", str(ubatch),
-                          "-b", str(max(ubatch, 2048))], stdout=open("/tmp/llama.log", "w"), stderr=subprocess.STDOUT)
-        _wait_http("http://127.0.0.1:8080/health")
-        url, model = "http://127.0.0.1:8080/v1/systemone", name
+    url, model = _serve(str(gguf), name, server, num_ctx, parallel, ubatch) + "/v1/systemone", name
     reqs = [json.loads(x) for x in Path(requests).read_text().splitlines() if x.strip()]
     times, errors, tokens, rows = [], 0, [], []
     for i, r in enumerate([reqs[0]] + reqs):  # the first request loads the model and is not timed
@@ -324,7 +328,8 @@ def latency(name: str, quant: str = "Q4_K_M", requests: str = "/results/di/laten
                                                      timeout=600).read())
         except Exception as e:  # an error is a request the board counts unanswered: recorded, not timed
             errors += i > 0
-            print("error", r.get("benchmark"), str(e)[:300], flush=True)
+            body = e.read().decode(errors="replace") if hasattr(e, "read") else ""
+            print("error", r.get("benchmark"), str(e)[:100], body[:300], flush=True)
             continue
         dt = (time.perf_counter() - t0) * 1000
         if i == 0:
@@ -336,7 +341,7 @@ def latency(name: str, quant: str = "Q4_K_M", requests: str = "/results/di/laten
     by_bench: dict = {}
     for x in rows:
         by_bench.setdefault(x["benchmark"], []).append(x["ms"])
-    report = {"gguf": str(gguf), "server": server, "gpu": "RTX-PRO-6000", "ctx": ctx, "parallel": parallel,
+    report = {"gguf": str(gguf), "server": server, "gpu": "RTX-PRO-6000", "num_ctx": num_ctx, "parallel": parallel,
               "ubatch": ubatch, "n": len(t), "errors": errors,
               "median_ms": float(np.median(t)), "mean_ms": float(t.mean()), "p80_ms": float(np.percentile(t, 80)),
               "p95_ms": float(np.percentile(t, 95)), "max_ms": float(t.max()),
@@ -349,9 +354,107 @@ def latency(name: str, quant: str = "Q4_K_M", requests: str = "/results/di/laten
     return report
 
 
+def _sync_to_volume(src: Path, dst: Path, stop) -> None:
+    """Copies `src` to `dst` on the results volume and commits, every 5 minutes until `stop` is set, then once more."""
+    import shutil
+
+    while True:
+        done = stop.wait(300)
+        if src.exists():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
+            results.commit()
+        if done:
+            return
+
+
+@app.function(image=image, gpu="RTX-PRO-6000", volumes=VOLS, timeout=24 * 3600, cpu=8, memory=131072,
+              ephemeral_disk=524288, retries=2)
+def di_shard(model: str, label: str, shard: int, shards: int, server: str = "llama-server", num_ctx: int = 65536,
+             parallel: int = 16, limit: int = 0) -> dict:
+    """Shard `shard` of `shards` of the Decision Index edition's rows through /v1/systemone (see _serve), one request
+    at a time on one RTX PRO 6000, by the kit's own runner and http engine. Results land in
+    /results/di/runs/<label>/shard-<k>/results.jsonl; a restarted shard resumes from them."""
+    import gzip
+    import threading
+
+    from decision_index.suite.io import Suite, dumps
+
+    suite = Suite(DI_SUITE)
+    suite.verify()
+    rows = Path("/tmp/shard-rows.jsonl.gz")
+    with gzip.open(rows, "wt", encoding="utf-8") as f:
+        for i, row in enumerate(suite.rows()):  # the edition's rows, as `decision-index run` reads the suite
+            if i % shards == shard:
+                f.write(dumps(row) + "\n")
+    tag = label if model.startswith("/") else model
+    base_url = _serve(model, tag, server, num_ctx, parallel)
+    work, kept = Path("/tmp/di-run"), Path("/results/di/runs") / label / f"shard-{shard}"
+    work.mkdir(parents=True, exist_ok=True)
+    for f in ("results.jsonl", "environment.json", "status.json"):
+        if (kept / f).exists():
+            (work / f).write_bytes((kept / f).read_bytes())
+    stop = threading.Event()
+    sync = threading.Thread(target=_sync_to_volume, args=(work / "results.jsonl", kept / "results.jsonl", stop))
+    sync.start()
+    try:
+        _sh([sys.executable, "-m", "decision_index", "run", "--engine", "http", "--option",
+             f"base_url={base_url}", "--option", f"model={tag}", "--rows", str(rows), "--out", str(work),
+             "--compact", *(["--limit", str(limit)] if limit else [])])
+    finally:
+        stop.set()
+        sync.join()
+    for f in ("environment.json", "status.json"):
+        (kept / f).write_bytes((work / f).read_bytes())
+    results.commit()
+    return json.loads((work / "status.json").read_text())
+
+
+@app.function(image=image, volumes=VOLS, timeout=2 * 3600, cpu=4, memory=32768)
+def di_score(label: str, shards: int) -> dict:
+    """Merges the shards' results and scores them with the kit (`decision-index score`), then the board's latency
+    gate over the answered requests: median, mean and p80 of the request wall time, each at most 1000 ms."""
+    import numpy as np
+
+    from decision_index.suite.io import read_jsonl
+
+    run = Path("/results/di/runs") / label
+    merged = run / "results.jsonl"
+    with merged.open("w", encoding="utf-8") as out:
+        for k in range(shards):
+            with (run / f"shard-{k}" / "results.jsonl").open(encoding="utf-8") as f:
+                out.writelines(line for line in f if line.endswith("\n"))
+    p = subprocess.run([sys.executable, "-m", "decision_index", "score", "--edition", "0.3", "--suite-dir", DI_SUITE,
+                        "--results", str(merged), "--engine", label, "--out", str(run / "score")],
+                       capture_output=True, text=True, check=True)
+    brief = json.loads(p.stdout)
+    rows = list(read_jsonl(merged))
+    ms = np.array([r["total_wall_ms"] for r in rows if r["status"] == "ok"])
+    gate = {"median_ms": float(np.median(ms)), "mean_ms": float(ms.mean()), "p80_ms": float(np.percentile(ms, 80)),
+            "status": dict(sorted(Counter(r["status"] for r in rows).items()))}
+    gate["admitted"] = all(gate[k] <= 1000 for k in ("median_ms", "mean_ms", "p80_ms"))
+    report = {"label": label, "decision_index": brief["decision_index"], "complete": brief["complete"],
+              "latency_gate": gate, "brief": brief}
+    (run / "report.json").write_text(json.dumps(report, indent=1))
+    results.commit()
+    print(json.dumps({k: v for k, v in report.items() if k != "brief"}, indent=1), flush=True)
+    return report
+
+
 @app.local_entrypoint()
 def main(model: str = "meta-models/Muse-Glimmer-30B", name: str = "glimmer-base", temperatures: str = "",
          skip_build: bool = False, quant: str = "Q8_0", limit: int = 40) -> None:
     if not skip_build:
         print(build.remote(model, name, temperatures))
     print(json.dumps(parity.remote(model, name, quant, limit, temperatures), indent=1))
+
+
+@app.local_entrypoint()
+def di_suite(model: str, label: str, shards: int = 16, server: str = "llama-server", num_ctx: int = 65536,
+             parallel: int = 16, limit: int = 0) -> None:
+    """The whole Decision Index 0.3 edition for `model` (a GGUF path in the volume or an Ollama library tag) on
+    `shards` RTX PRO 6000s, then the kit's score and the latency gate: /results/di/runs/<label>/report.json. `limit`
+    caps each shard's requests (a smoke run; its index is not complete)."""
+    for status in di_shard.starmap([(model, label, k, shards, server, num_ctx, parallel, limit) for k in range(shards)]):
+        print(json.dumps(status), flush=True)
+    di_score.remote(label, shards)
