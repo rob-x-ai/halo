@@ -2,8 +2,9 @@
 
 Rows move between splits only as whole groups, so the variants of one item and both rows of a pair stay together.
 A test or calibration row's dedup text is fingerprinted twice: an exact hash of its normalised text and a MinHash
-signature over character 5-grams. Any training row that matches either way is dropped. The lock records file
-hashes and the eval fingerprints; `assert_disjoint` refuses a training file that overlaps them.
+signature over character 5-grams. Any training row that matches either way is dropped. Public benchmarks are matched
+on every view of a text (content_views) and, past that, on any shared run of NGRAM_WORDS words (NgramIndex). The lock
+records file hashes and the eval fingerprints; `assert_disjoint` refuses a training file that overlaps them.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from pathlib import Path
 
 import numpy as np
@@ -21,6 +23,9 @@ from .common import norm_text, rng_for
 NUM_PERM, BANDS = 64, 16
 ROWS_PER_BAND = NUM_PERM // BANDS
 NEAR_DUP = 0.7
+MIN_DEDUP_CHARS = 12  # a shorter normalised text ("{}", "yes", a bare label) says nothing about overlap
+NGRAM_WORDS = 13
+COMMON_ITEMS = 5  # a text or run of words found in this many benchmark items is boilerplate, not overlap
 _P = np.uint64((1 << 61) - 1)
 _rs = np.random.RandomState(20261205)
 _A = _rs.randint(1, 1 << 31, size=NUM_PERM).astype(np.uint64)
@@ -29,6 +34,10 @@ _B = _rs.randint(0, 1 << 31, size=NUM_PERM).astype(np.uint64)
 
 def fingerprint(text: str) -> str:
     return hashlib.sha256(norm_text(text).encode()).hexdigest()[:24]
+
+
+def is_dedupable(text: str) -> bool:
+    return len(norm_text(text)) >= MIN_DEDUP_CHARS
 
 
 def minhash(text: str) -> np.ndarray:
@@ -52,6 +61,8 @@ class NearDupIndex:
         self.exact: set[str] = set()
 
     def add(self, text: str) -> None:
+        if not is_dedupable(text):
+            return
         self.exact.add(fingerprint(text))
         sig = minhash(text)
         i = len(self.sigs)
@@ -60,6 +71,8 @@ class NearDupIndex:
             self.buckets[key].append(i)
 
     def hits(self, text: str) -> bool:
+        if not is_dedupable(text):
+            return False
         if fingerprint(text) in self.exact:
             return True
         sig = minhash(text)
@@ -74,8 +87,64 @@ class NearDupIndex:
         return False
 
 
+def _ngrams(text: str) -> np.ndarray:
+    words = norm_text(text).split()
+    grams = (" ".join(words[i:i + NGRAM_WORDS]) for i in range(len(words) - NGRAM_WORDS + 1))
+    return np.fromiter((int.from_bytes(hashlib.blake2b(g.encode(), digest_size=8).digest(), "big") for g in grams),
+                       dtype=np.uint64)
+
+
+class NgramIndex:
+    """The NGRAM_WORDS-word runs of a collection of items (each a list of texts), boilerplate runs left out."""
+
+    def __init__(self, items: Iterable[list[str]]) -> None:
+        per_item = [np.unique(np.concatenate([_ngrams(t) for t in texts] or [np.zeros(0, np.uint64)])) for texts in items]
+        grams, counts = np.unique(np.concatenate(per_item or [np.zeros(0, np.uint64)]), return_counts=True)
+        self.grams = grams[counts < COMMON_ITEMS]
+
+    def hits(self, texts: list[str]) -> bool:
+        g = np.concatenate([_ngrams(t) for t in texts] or [np.zeros(0, np.uint64)])
+        return bool(g.size) and bool(np.isin(g, self.grams).any())
+
+
+def content_views(*values: object) -> list[str]:
+    """The texts to compare for overlap in state and question values: each string, inside JSON too (a string that
+    parses as a JSON object or array is read as one), and its part after the first line (the payload of an
+    instruction such as "Classify this request:\\n<text>")."""
+    out: list[str] = []
+
+    def walk(x: object) -> None:
+        if isinstance(x, str):
+            s = x.strip()
+            if s[:1] in ("{", "["):
+                try:
+                    walk(json.loads(s))
+                    return
+                except ValueError:
+                    pass
+            out.append(s)
+            rest = s.partition("\n")[2].strip()
+            if rest:
+                out.append(rest)
+        elif isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    for v in values:
+        walk(v)
+    return [t for t in dict.fromkeys(out) if is_dedupable(t)]
+
+
 def dedup_text(r: Row) -> str:
     return r.meta.get("dedup_text") or r.state
+
+
+def row_views(r: Row) -> list[str]:
+    """Every text of a row a benchmark item could share: its dedup text, and the views of its state and question."""
+    return list(dict.fromkeys([dedup_text(r), *content_views(r.state, r.question)]))
 
 
 def assign(rows: list[Row], test_share: float, calib_share_of_eval: float) -> dict[str, list[Row]]:
@@ -184,7 +253,7 @@ def file_sha(path: Path) -> str:
 
 def write_lock(out_dir: Path, splits: dict[str, list[Row]], extra: dict) -> dict:
     lock = {"files": {}, "eval_fingerprints": sorted({fingerprint(dedup_text(r)) for s in ("test", "calib")
-                                                      for r in splits[s]}), **extra}
+                                                      for r in splits[s] if is_dedupable(dedup_text(r))}), **extra}
     for name in splits:
         p = out_dir / f"{name}.jsonl"
         lock["files"][name] = {"sha256": file_sha(p), "rows": len(splits[name]),
@@ -197,6 +266,6 @@ def assert_disjoint(train_rows: list[Row], lock_path: Path) -> None:
     """Refuses training rows whose dedup text matches an eval fingerprint of the lock."""
     lock = json.loads(lock_path.read_text())
     fps = set(lock["eval_fingerprints"])
-    bad = [r.id for r in train_rows if fingerprint(dedup_text(r)) in fps]
+    bad = [r.id for r in train_rows if is_dedupable(dedup_text(r)) and fingerprint(dedup_text(r)) in fps]
     if bad:
         raise SystemExit(f"{len(bad)} training rows overlap the locked eval set, e.g. {bad[:5]}")

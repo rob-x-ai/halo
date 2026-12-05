@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import random
 import re
+import unicodedata
 from pathlib import Path
 from typing import Iterable
 
@@ -20,9 +21,8 @@ def pick(rng: random.Random, xs: list):
 
 
 def norm_text(s: str) -> str:
-    s = s.lower()
-    s = re.sub(r"[^a-z0-9 ]+", " ", s)
-    return re.sub(r"\s+", " ", s).strip()
+    """The letters and digits of `s`, in any script, case-folded and single-spaced: what dedup compares."""
+    return re.sub(r"[\W_]+", " ", unicodedata.normalize("NFKC", s).casefold()).strip()
 
 
 def write_rows(rows: Iterable[Row], path: Path) -> int:

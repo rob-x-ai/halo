@@ -1,5 +1,6 @@
 """A print as the standard decision runtimes serve it, built and checked on Modal: the safetensors with their decision
-files (transformers' decision pipeline), and GGUFs that llama.cpp's openjev reader and Ollama serve on /v1/systemone.
+files (transformers' decision pipeline), and GGUFs that llama.cpp's granite-switch reader and Ollama serve on
+/v1/systemone.
 
     modal run modal_jobs/gguf_app.py --model meta-models/Muse-Glimmer-30B --name glimmer-base     # dry run, base
     modal run modal_jobs/gguf_app.py --model /mnt/kai/v1-soup/merged --name kai-decider-30b-glimmer \
@@ -45,7 +46,7 @@ image = (
     .run_commands(
         f"git clone --depth 1 --branch {LLAMA_CPP_TAG} https://github.com/ggml-org/llama.cpp /opt/llama.cpp",
         "cmake -S /opt/llama.cpp -B /opt/llama.cpp/build -DGGML_CUDA=ON -DLLAMA_CURL=OFF "
-        "-DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=90 "
+        "-DCMAKE_BUILD_TYPE=Release '-DCMAKE_CUDA_ARCHITECTURES=90;120' "
         "-DCMAKE_EXE_LINKER_FLAGS=-Wl,--allow-shlib-undefined",
         "cmake --build /opt/llama.cpp/build -j 32 --target llama-server llama-quantize",
         f"curl -fsSL https://github.com/ollama/ollama/releases/download/{OLLAMA_VERSION}/ollama-linux-amd64.tar.zst"
@@ -78,11 +79,23 @@ def _model_dir(model: str) -> Path:
     return Path(snapshot_download(model, revision=pc.revision if model == pc.hub_id else None))
 
 
+def _temperatures(model: str, temperatures: str) -> dict:
+    """The per-type temperatures: given as JSON, else those the eval runner fitted beside a local print, else none."""
+    if temperatures:
+        return json.loads(temperatures)
+    cfg = Path(model) / "decision_config.json"
+    if model.startswith("/") and cfg.exists():
+        temps = json.loads(cfg.read_text())["temperature"]
+        print(f"temperatures from {cfg}: {temps}", flush=True)
+        return temps
+    return {}
+
+
 def _workdir(model: str, name: str, temps: dict) -> Path:
     """The model's files with the print's decision files beside them: what the safetensors release ships."""
     from transformers import AutoTokenizer
 
-    from kai_decider.decision_files import decision_config, template
+    from kai_decider.decision_files import write_files
     from kai_decider.prints import load_print
 
     src, work = _model_dir(model), Path("/tmp/work") / name
@@ -92,14 +105,13 @@ def _workdir(model: str, name: str, temps: dict) -> Path:
             (work / f.name).symlink_to(f.resolve())
     pc = load_print(f"/root/kai/{PRINT}")
     tok = AutoTokenizer.from_pretrained(pc.hub_id, revision=pc.revision)
-    (work / "decision.json").write_text(json.dumps(decision_config(temps), indent=2) + "\n")
-    (work / "decision_template.jinja").write_text(template(pc, tok, "transformers"))
-    (work / "systemone.jinja").write_text(template(pc, tok, "llama.cpp"))
+    write_files(pc, tok, work, temps)
     return work
 
 
 def _decorate(src: Path, dst: Path, systemone: str, temps: dict) -> None:
-    """Copies a GGUF with the systemone template and the decision.* keys added (gguf-py's own copy)."""
+    """Copies a GGUF with the systemone template and the decision.* keys set (gguf-py's own copy); decision keys the
+    print no longer sets are removed, so a decorated GGUF can be decorated again."""
     import gguf
     from gguf.scripts.gguf_new_metadata import MetadataDetails, copy_with_new_metadata
 
@@ -113,13 +125,14 @@ def _decorate(src: Path, dst: Path, systemone: str, temps: dict) -> None:
     for key, value in gguf_metadata(arch, temps).items():
         kind = gguf.GGUFValueType.STRING if isinstance(value, str) else gguf.GGUFValueType.FLOAT32
         new[key] = MetadataDetails(kind, value)
+    stale = [k for k in reader.fields if k.startswith(f"{arch}.decision.") and k not in new]
     writer = gguf.GGUFWriter(dst, arch=arch, endianess=reader.endianess)
-    copy_with_new_metadata(reader, writer, new, [])
+    copy_with_new_metadata(reader, writer, new, stale)
 
 
 @app.function(image=image, gpu="H200", volumes=VOLS, timeout=6 * 3600, cpu=16, memory=262144, ephemeral_disk=524288)
 def build(model: str, name: str, temperatures: str = "") -> dict:
-    temps = json.loads(temperatures) if temperatures else {}
+    temps = _temperatures(model, temperatures)
     work = _workdir(model, name, temps)
     out = Path("/gguf") / name
     out.mkdir(parents=True, exist_ok=True)
@@ -132,6 +145,27 @@ def build(model: str, name: str, temperatures: str = "") -> dict:
     for f in ("decision.json", "decision_template.jinja", "systemone.jinja"):
         (out / f).write_text((work / f).read_text())
     gguf_vol.commit()
+    return {"files": sorted(p.name for p in out.iterdir())}
+
+
+@app.function(image=image, volumes=VOLS, timeout=6 * 3600, cpu=8, memory=65536, ephemeral_disk=262144)
+def redecorate(name: str, temperatures: str = "", quants: str = "bf16,Q8_0,Q4_K_M") -> dict:
+    """Rewrites the decision files and the GGUFs' decision metadata of /gguf/<name>/ from the current print code."""
+    from transformers import AutoTokenizer
+
+    from kai_decider.decision_files import write_files
+    from kai_decider.prints import load_print
+
+    temps = json.loads(temperatures) if temperatures else {}
+    out = Path("/gguf") / name
+    pc = load_print(f"/root/kai/{PRINT}")
+    write_files(pc, AutoTokenizer.from_pretrained(pc.hub_id, revision=pc.revision), out, temps)
+    for q in quants.split(","):
+        src, tmp = out / f"{name}-{q}.gguf", Path("/tmp") / f"{name}-{q}.gguf"
+        _decorate(src, tmp, (out / "systemone.jinja").read_text(), temps)
+        _sh(["cp", str(tmp), str(src)])
+        tmp.unlink()
+        gguf_vol.commit()
     return {"files": sorted(p.name for p in out.iterdir())}
 
 
@@ -162,7 +196,7 @@ def _bench(scorer: str, model: str, bench: str, limit: int, out: str, url: str =
 def parity(model: str, name: str, quant: str = "Q8_0", limit: int = 40, temperatures: str = "") -> dict:
     import numpy as np
 
-    temps = json.loads(temperatures) if temperatures else {}
+    temps = _temperatures(model, temperatures)
     gguf = Path("/gguf") / name / f"{name}-{quant}.gguf"
     show = _ollama(name, gguf)
     report: dict = {"ollama_show_lists_decision": "decision" in show.lower(), "gguf": str(gguf), "benches": {}}
@@ -183,6 +217,110 @@ def parity(model: str, name: str, quant: str = "Q8_0", limit: int = 40, temperat
                                     "accuracy_ollama": runs[bench]["ollama"]["overall"]["accuracy"],
                                     "accuracy_pipeline": runs[bench]["pipeline"]["overall"]["accuracy"]}
     Path(f"/results/parity-{name}-{quant}.json").write_text(json.dumps(report, indent=1))
+    results.commit()
+    print(json.dumps(report, indent=1), flush=True)
+    return report
+
+
+@app.function(image=image, gpu="H200", volumes=VOLS, timeout=12 * 3600, cpu=16, memory=262144, ephemeral_disk=524288)
+def bench_ollama(model: str, label: str, benches: str = "typed-decisions,opendecisions,jevbench,decisionpivot,bev",
+                 limit: int = 0, seed: int = 0) -> dict:
+    """The public System One benchmarks through Ollama's /v1/systemone: `model` is an Ollama library tag (pulled, e.g.
+    clef) or a GGUF in the kai-gguf volume (imported). Results as /results/so-<bench>-<label>-s<seed>.json."""
+    subprocess.Popen(["ollama", "serve"], stdout=open("/tmp/ollama.log", "w"), stderr=subprocess.STDOUT)
+    for _ in range(60):
+        if subprocess.run(["ollama", "list"], capture_output=True).returncode == 0:
+            break
+        time.sleep(1)
+    if model.startswith("/gguf/"):
+        _ollama_create = Path("/tmp/Modelfile")
+        _ollama_create.write_text(f"FROM {model}\n")
+        _sh(["ollama", "create", label, "-f", str(_ollama_create)])
+        tag = label
+    else:
+        _sh(["ollama", "pull", model])
+        tag = model
+    show = subprocess.run(["ollama", "show", tag], capture_output=True, text=True, check=True).stdout
+    print(show, flush=True)
+    heads = {}
+    for bench in benches.split(","):
+        out = f"/results/so-{bench}-{label}-s{seed}{f'-l{limit}' if limit else ''}.json"
+        cmd = [sys.executable, "-m", "kai_decider.eval.systemone", "--bench", bench, "--print", PRINT, "--model", tag,
+               "--scorer", "http", "--url", "http://127.0.0.1:11434/v1/systemone", "--seed", str(seed), "--out", out]
+        if limit:
+            cmd += ["--limit", str(limit)]
+        p = subprocess.run(cmd, cwd="/root/kai", capture_output=True, text=True)
+        print(p.stdout[-2000:], p.stderr[-3000:], flush=True)
+        results.commit()
+        heads[bench] = json.loads(Path(out).read_text())["headline"] if p.returncode == 0 else f"failed: {p.returncode}"
+    return {"model": model, "label": label, "show": show, "headline": heads}
+
+
+def _wait_http(url: str, seconds: int = 900) -> None:
+    import urllib.request
+
+    for _ in range(seconds):
+        try:
+            urllib.request.urlopen(url, timeout=2)
+            return
+        except Exception:
+            time.sleep(1)
+    raise TimeoutError(f"{url} did not answer in {seconds} s")
+
+
+@app.function(image=image, gpu="RTX-PRO-6000", volumes=VOLS, timeout=6 * 3600, cpu=8, memory=131072, ephemeral_disk=262144)
+def latency(name: str, quant: str = "Q4_K_M", requests: str = "/results/di/latency-sample.jsonl", server: str = "ollama",
+            ctx: int = 65536, parallel: int = 16, ubatch: int = 2048) -> dict:
+    """Wall time of each request of `requests` ({"state", "questions"} per line), one at a time against /v1/systemone,
+    as the Decision Index maintainers measure it (one RTX PRO 6000, one process). server: ollama or llama-server.
+    `parallel` slots let llama.cpp evaluate the shared prompt prefix of a request's questions once (one unified KV
+    pool of `ctx` tokens)."""
+    import urllib.request
+
+    import numpy as np
+
+    gguf = Path("/gguf") / name / f"{name}-{quant}.gguf"
+    if server == "ollama":
+        os.environ["OLLAMA_CONTEXT_LENGTH"] = str(ctx)  # the board forbids truncation: the context holds any request
+        os.environ["OLLAMA_NUM_PARALLEL"] = str(parallel)
+        _ollama(name, gguf)
+        url, model = "http://127.0.0.1:11434/v1/systemone", name
+    else:
+        subprocess.Popen(["/opt/llama.cpp/build/bin/llama-server", "-m", str(gguf), "-ngl", "999", "-c", str(ctx),
+                          "--port", "8080", "-fa", "on", "-np", str(parallel), "-kvu", "-ub", str(ubatch),
+                          "-b", str(max(ubatch, 2048))], stdout=open("/tmp/llama.log", "w"), stderr=subprocess.STDOUT)
+        _wait_http("http://127.0.0.1:8080/health")
+        url, model = "http://127.0.0.1:8080/v1/systemone", name
+    reqs = [json.loads(x) for x in Path(requests).read_text().splitlines() if x.strip()]
+    times, errors, tokens, rows = [], 0, [], []
+    for i, r in enumerate([reqs[0]] + reqs):  # the first request loads the model and is not timed
+        body = json.dumps({"model": model, "state": r["state"], "questions": r["questions"]}).encode()
+        t0 = time.perf_counter()
+        try:
+            resp = json.loads(urllib.request.urlopen(urllib.request.Request(url, body, {"Content-Type": "application/json"}),
+                                                     timeout=600).read())
+        except Exception as e:  # an error is a request the board counts unanswered: recorded, not timed
+            errors += i > 0
+            print("error", r.get("benchmark"), str(e)[:300], flush=True)
+            continue
+        dt = (time.perf_counter() - t0) * 1000
+        if i == 0:
+            continue
+        times.append(dt)
+        tokens.append((resp.get("usage") or {}).get("input_tokens", 0))
+        rows.append({"benchmark": r.get("benchmark"), "questions": len(r["questions"]), "ms": dt, "tokens": tokens[-1]})
+    t = np.array(times)
+    by_bench: dict = {}
+    for x in rows:
+        by_bench.setdefault(x["benchmark"], []).append(x["ms"])
+    report = {"gguf": str(gguf), "server": server, "gpu": "RTX-PRO-6000", "ctx": ctx, "parallel": parallel,
+              "ubatch": ubatch, "n": len(t), "errors": errors,
+              "median_ms": float(np.median(t)), "mean_ms": float(t.mean()), "p80_ms": float(np.percentile(t, 80)),
+              "p95_ms": float(np.percentile(t, 95)), "max_ms": float(t.max()),
+              "input_tokens_mean": float(np.mean(tokens)), "by_benchmark_median_ms":
+              {b: round(float(np.median(v)), 1) for b, v in sorted(by_bench.items())}}
+    out = Path(f"/results/latency-{name}-{quant}-{server}-np{parallel}.json")
+    out.write_text(json.dumps({**report, "rows": rows}, indent=1))
     results.commit()
     print(json.dumps(report, indent=1), flush=True)
     return report

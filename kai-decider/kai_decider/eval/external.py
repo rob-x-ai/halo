@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from ..prints import load_print
-from ..schema import Row, permutation
+from ..schema import Row, permutation, question_type
 from .metrics import softmax
 from .run import read_temperature
 
@@ -88,7 +88,7 @@ def main() -> None:
     items = []
     for r, s in zip(rows, scores):
         perm = permutation(r, a.seed)
-        shown = softmax(np.asarray(s), t)
+        shown = softmax(np.asarray(s), t[question_type(r)])
         canon = np.zeros(len(r.options))
         canon[perm] = shown  # shown position k holds canonical option perm[k]
         items.append({"id": r.id, "type": r.family[3:], "workflow": r.subtask, "probs": canon.tolist(), "gold": r.label_dist})

@@ -15,15 +15,18 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
+from transformers import AutoTokenizer
 
-from ..render import SYSTEM_PROMPT, render_messages
-from ..schema import FAMILIES, LETTERS, Row, sampled_answer, validate
+from ..prints import load_print
+from ..render import SYSTEM_PROMPT, answer_labels, render_messages
+from ..schema import FAMILIES, Row, sampled_answer, validate
 from .build import TEST_CAP, TRAIN_CAP
 from .common import read_rows, rng_for
-from .public_typed import PER_SOURCE
-from .split import NearDupIndex, dedup_text, file_sha, fingerprint
+from .public_typed import PER_SOURCE, WIDE_PER_SOURCE
+from .split import NearDupIndex, dedup_text, file_sha, fingerprint, is_dedupable
 
 BENCHES = ("typed-decisions", "opendecisions", "jevbench", "decisionpivot", "bev")
+DI_MIN_BENCHMARKS = 37  # the public suite of the Decision Index 0.3
 LABEL_METHOD = {"typed": "constructed", "typed_public": "gold"}
 NOUL_TRUE_RANGE = (0.35, 0.65)
 POSITION_Z_MAX = 5.0  # largest |z| of one answer position's count against uniform, per option count, shuffled rows
@@ -83,14 +86,17 @@ def check_lock(rep: Report, data: Path, splits: dict[str, list[Row]]) -> dict:
             if f["sha256"] != file_sha(data / f"{n}.jsonl") or f["rows"] != len(splits[n])}
     rep.ok("lock matches files", not mism, mismatched=list(mism))
     fps = set(lock["eval_fingerprints"])
-    want = {fingerprint(dedup_text(r)) for n in ("test", "calib") for r in splits[n]}
+    want = {fingerprint(dedup_text(r)) for n in ("test", "calib") for r in splits[n] if is_dedupable(dedup_text(r))}
     rep.ok("lock eval fingerprints = test + calib", fps == want, lock=len(fps), files=len(want))
-    hit = [r.id for r in splits["train"] if fingerprint(dedup_text(r)) in fps]
+    hit = [r.id for r in splits["train"] if is_dedupable(dedup_text(r)) and fingerprint(dedup_text(r)) in fps]
     rep.ok("no train row in the eval fingerprints", not hit, hits=len(hit), examples=hit[:5])
     bo = lock.get("dropped_train_benchmark_overlap") or {}
     idx = bo.get("indexed", {})
+    di = {b: n for b, n in idx.items() if b.startswith("decision-index/")}
     rep.ok("benchmark decontamination ran on all five", all(idx.get(b, 0) > 0 for b in BENCHES), indexed=idx,
            dropped=bo.get("dropped_by_source"))
+    rep.ok(f"benchmark decontamination ran on the Decision Index ({DI_MIN_BENCHMARKS}+ benchmarks)",
+           len(di) >= DI_MIN_BENCHMARKS and all(di.values()), benchmarks=len(di), items=sum(di.values()))
     return lock
 
 
@@ -198,22 +204,32 @@ def check_public_typed(rep: Report, splits: dict[str, list[Row]]) -> None:
     if not rs:
         rep.add("typed_public rows present", "fail")
         return
-    per = Counter(r.meta.get("ts_source") for r in rs)
+    per = Counter(r.meta.get("ts_source") for r in rs if len(r.options) <= 26)
+    per_wide = Counter(r.meta.get("ts_source") for r in rs if len(r.options) > 26)
     rep.ok(f"typed_public: at most {PER_SOURCE} rows per source", max(per.values()) <= PER_SOURCE, sources=len(per),
            max=max(per.values()))
+    rep.ok(f"typed_public: at most {WIDE_PER_SOURCE} rows past 26 options per source",
+           max(per_wide.values(), default=0) <= WIDE_PER_SOURCE, sources=dict(per_wide.most_common()))
+    train = [r for r in splits["train"] if r.family == "typed_public"]
+    flat = [r for r in train if r.meta.get("layout") == "flat"]
+    keyed_ok = all(o.split(": ", 1)[0] == (chr(65 + i) if len(r.options) <= 26 else f"option_{i}")
+                   for r in flat if r.keyed for i, o in enumerate(r.options))
+    rep.ok("typed_public: flat layout, keys follow positions", bool(flat) and keyed_ok, flat_share=round(len(flat) / len(train), 3),
+           empty_state=sum(r.state == "" for r in flat), keyed=sum(r.keyed for r in flat),
+           options_hist=dict(Counter(min(len(r.options) // 26, 9) * 26 for r in train)))
     rep.ok("typed_public: licenses", True, licenses=dict(Counter(r.license for r in rs).most_common(12)),
            variants=dict(Counter(r.meta.get("variant") for r in rs)))
 
 
-def check_render(rep: Report, splits: dict[str, list[Row]], seeds: list[int]) -> None:
-    """Letter targets, answer-position balance and soft-label draws, from the rows themselves (any seed)."""
+def check_render(rep: Report, splits: dict[str, list[Row]], seeds: list[int], labels: list[str]) -> None:
+    """Label targets, answer-position balance and soft-label draws, from the rows themselves (any seed)."""
     train = splits["train"]
     for seed in seeds:
         pos: dict[int, Counter] = defaultdict(Counter)
         wrong = 0
         for r in train:
-            msgs, perm = render_messages(r, seed, with_answer=True)
-            k = LETTERS.index(msgs[-1]["content"])
+            msgs, perm = render_messages(r, seed, with_answer=True, labels=labels)
+            k = labels.index(msgs[-1]["content"])
             wrong += perm[k] != sampled_answer(r, seed)
             if not r.ordinal:
                 pos[len(r.options)][k] += 1
@@ -222,7 +238,7 @@ def check_render(rep: Report, splits: dict[str, list[Row]], seeds: list[int]) ->
             tot = sum(c.values())
             e, sd = tot / n, (tot / n * (1 - 1 / n)) ** 0.5
             z[n] = round(max(abs(c[i] - e) for i in range(n)) / sd, 2)
-        rep.ok(f"seed {seed}: target letter = the drawn answer", wrong == 0, wrong=wrong)
+        rep.ok(f"seed {seed}: target label = the drawn answer", wrong == 0, wrong=wrong)
         rep.ok(f"seed {seed}: answer position uniform (shuffled rows)", max(z.values()) <= POSITION_Z_MAX,
                max_abs_z_by_n_options=dict(sorted(z.items())))
     soft = [r for r in train if r.label_dist is not None]
@@ -233,12 +249,13 @@ def check_render(rep: Report, splits: dict[str, list[Row]], seeds: list[int]) ->
                expected=round(expect, 3), soft_rows=len(soft))
 
 
-def check_exports(rep: Report, splits: dict[str, list[Row]], export: Path) -> list[int]:
+def check_exports(rep: Report, splits: dict[str, list[Row]], export: Path, labels: list[str]) -> list[int]:
     seeds = []
     for d in sorted(p for p in export.glob("s*") if (p / "train.jsonl").exists()):
         meta = json.loads((d / "export.json").read_text())
         seed = int(meta["seed"])
         seeds.append(seed)
+        rep.ok(f"export s{seed}: the print's answer labels", meta.get("labels") == labels, n_labels=len(labels))
         dropped = sum(v for k, v in meta.get("dropped_too_long", {}).items() if k != "replay")
         dropped += sum(meta.get("dropped_control_tokens", {}).values())
         train = iter(splits["train"])
@@ -255,7 +272,7 @@ def check_exports(rep: Report, splits: dict[str, list[Row]], export: Path) -> li
                     if r is None:
                         mismatch += 1
                         break
-                    msgs, _ = render_messages(r, seed, with_answer=True)
+                    msgs, _ = render_messages(r, seed, with_answer=True, labels=labels)
                     if msgs == ex["messages"]:
                         break
                     skipped += 1
@@ -276,7 +293,7 @@ def check_exports(rep: Report, splits: dict[str, list[Row]], export: Path) -> li
     return seeds
 
 
-def dump_samples(splits: dict[str, list[Row]], out: Path, k: int) -> None:
+def dump_samples(splits: dict[str, list[Row]], out: Path, k: int, labels: list[str]) -> None:
     by_sub: dict[str, list[Row]] = defaultdict(list)
     for r in splits["train"]:
         by_sub[f"{r.family}/{r.subtask}"].append(r)
@@ -285,7 +302,7 @@ def dump_samples(splits: dict[str, list[Row]], out: Path, k: int) -> None:
             rs = by_sub[sub]
             rng = rng_for("qa-samples", sub)
             for r in rng.sample(rs, min(k, len(rs))):
-                msgs, perm = render_messages(r, 0, with_answer=True)
+                msgs, perm = render_messages(r, 0, with_answer=True, labels=labels)
                 f.write(f"{'=' * 100}\n{sub}  id={r.id}  source={r.source}  label={r.label_method}  "
                         f"answer={r.options[r.answer]!r}  target={msgs[-1]['content']}"
                         f"{'  dist=' + str([round(p, 2) for p in r.label_dist]) if r.label_dist else ''}\n"
@@ -296,11 +313,14 @@ def dump_samples(splits: dict[str, list[Row]], out: Path, k: int) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", type=Path, required=True)
+    ap.add_argument("--print", dest="print_path", required=True, help="the print the exports are for")
     ap.add_argument("--export", type=Path, default=None, help="folder of per-seed exports (s0/, s1/, ...)")
     ap.add_argument("--samples", type=int, default=6, help="rendered samples per family/subtask")
     a = ap.parse_args()
 
     splits = {n: read_rows(a.data / f"{n}.jsonl") for n in ("train", "calib", "test")}
+    pc = load_print(a.print_path)
+    labels = answer_labels(AutoTokenizer.from_pretrained(pc.hub_id, revision=pc.revision))
     rep = Report()
     check_rows(rep, splits)
     check_lock(rep, a.data, splits)
@@ -309,9 +329,11 @@ def main() -> None:
     check_labels(rep, splits)
     check_typed(rep, splits)
     check_public_typed(rep, splits)
-    seeds = check_exports(rep, splits, a.export) if a.export else []
-    check_render(rep, splits, seeds or [0, 1, 2])
-    dump_samples(splits, a.data / "qa-samples.txt", a.samples)
+    rep.ok("every row fits the print's labels", max(len(r.options) for s in splits.values() for r in s) <= len(labels),
+           n_labels=len(labels))
+    seeds = check_exports(rep, splits, a.export, labels) if a.export else []
+    check_render(rep, splits, seeds or [0, 1, 2], labels)
+    dump_samples(splits, a.data / "qa-samples.txt", a.samples, labels)
     (a.data / "qa.json").write_text(json.dumps({"failed": rep.failed, "checks": rep.checks}, indent=1, ensure_ascii=False))
     print(json.dumps({"failed": rep.failed, "warnings": [c["check"] for c in rep.checks if c["status"] == "warn"]}))
     raise SystemExit(1 if rep.failed else 0)

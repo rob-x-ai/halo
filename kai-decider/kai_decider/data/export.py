@@ -25,7 +25,7 @@ import numpy as np
 from transformers import AutoTokenizer
 
 from ..prints import load_print
-from ..render import render_messages
+from ..render import answer_labels, render_messages
 from .common import read_rows
 from .split import assert_disjoint
 
@@ -48,6 +48,7 @@ def main() -> None:
     cols = pc.halo.get("row_columns", {}) or {}
     tok = AutoTokenizer.from_pretrained(pc.hub_id, revision=pc.revision)
     template = (HALO_ROOT / pc.halo["chat_template"]).read_text()
+    labels = answer_labels(tok)
     a.out.mkdir(parents=True, exist_ok=True)
     # Text that spells a control token is read differently by the runtimes (transformers encodes it as text, llama.cpp
     # as the token), so no training row may contain one.
@@ -64,7 +65,7 @@ def main() -> None:
             if control.search("\x1f".join([r.state, r.question, *r.options])):
                 with_control[r.family] += 1
                 continue
-            msgs, _ = render_messages(r, a.seed, with_answer=True)
+            msgs, _ = render_messages(r, a.seed, with_answer=True, labels=labels)
             n_tok = n_tokens(msgs)
             if n_tok > a.max_tokens:
                 too_long[r.family] += 1
@@ -84,7 +85,7 @@ def main() -> None:
                     n_replay += 1
     q = np.percentile(lengths, [50, 95, 99, 100]).tolist() if lengths else []
     (a.out / "export.json").write_text(json.dumps({"print": pc.name, "rows": n, "replay_rows": n_replay, "seed": a.seed,
-                                                   "max_tokens": a.max_tokens, "dropped_too_long": dict(too_long),
+                                                   "max_tokens": a.max_tokens, "labels": labels, "dropped_too_long": dict(too_long),
                                                    "dropped_control_tokens": dict(with_control),
                                                    "tokens_p50_p95_p99_max": q, "answer_letters": dict(sorted(letters.items())),
                                                    "source_lock": json.loads((a.data / "lock.json").read_text())["files"]},

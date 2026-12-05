@@ -1,7 +1,7 @@
 """Scorers: each returns, per row, the option scores in the order the options were shown (one shuffle seed).
 
 - HFCausalScorer: any chat model on transformers. It renders the row with the model's own chat template, appends
-  the print's answer prefill, runs one forward and reads the logits of the option letters at the last position.
+  the print's answer prefill, runs one forward and reads the logits of the option labels at the last position.
   No generation. Used for the base model, for every print, and in the judged eval command.
 - StrandsScorer / PplxScorer: the published decision runtimes of the baselines, which return probabilities after
   their own shipped temperature. They get the same state, question and shown order.
@@ -14,8 +14,8 @@ from typing import Any
 
 import numpy as np
 
-from ..render import render_messages
-from ..schema import LETTERS, Row, permutation
+from ..render import answer_labels, render_messages
+from ..schema import Row, permutation
 
 
 class HFCausalScorer:
@@ -36,10 +36,11 @@ class HFCausalScorer:
         self.device = device
         self.budget = max_tokens_per_batch
         self.pad_id = self.tok.pad_token_id if self.tok.pad_token_id is not None else (self.tok.eos_token_id or 0)
-        self.letter_ids = self._letter_ids()
+        self.labels = answer_labels(self.tok)
+        self.label_ids = self._label_ids()
 
     def _prompt(self, row: Row, seed: int) -> str:
-        msgs, _ = render_messages(row, seed, with_answer=False)
+        msgs, _ = render_messages(row, seed, with_answer=False, labels=self.labels)
         text = self.tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=False,
                                             **self.p.eval_template_kwargs)
         return text + self.p.answer_prefill
@@ -47,16 +48,16 @@ class HFCausalScorer:
     def _ids(self, text: str) -> list[int]:
         return self.tok(text, add_special_tokens=False)["input_ids"]
 
-    def _letter_ids(self) -> list[int]:
-        """The token each letter adds after a real prompt: must be exactly one token, or this print can't be scored."""
+    def _label_ids(self) -> list[int]:
+        """The token each label adds after a real prompt: must be exactly one token, or this print can't be scored."""
         probe = Row(id="probe", family="routing", subtask="probe", state="s", question="q", options=["x", "y"],
                     answer=0, group="probe", source="probe", license="n/a", label_method="gold")
         base = self._ids(self._prompt(probe, 0))
         out = []
-        for L in LETTERS:
+        for L in self.labels:
             ids = self._ids(self._prompt(probe, 0) + L)
             if ids[:len(base)] != base or len(ids) != len(base) + 1:
-                raise ValueError(f"{self.p.name}: letter {L} is not one token after the answer prefill")
+                raise ValueError(f"{self.p.name}: label {L} is not one token after the answer prefill")
             out.append(ids[-1])
         return out
 
@@ -87,7 +88,7 @@ class HFCausalScorer:
             last = logits[:, -1, :].float()
             for b, (k, _) in enumerate(batch):
                 n = len(rows[k].options)
-                out[k] = last[b, self.letter_ids[:n]].cpu().numpy()
+                out[k] = last[b, self.label_ids[:n]].cpu().numpy()
             i = j
         return out  # type: ignore[return-value]
 

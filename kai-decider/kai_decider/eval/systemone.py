@@ -35,7 +35,7 @@ import numpy as np
 
 from ..prints import load_print
 from ..render import content_text, state_text, typed_options
-from ..schema import LETTERS, Row, permutation
+from ..schema import MAX_OPTIONS, Row, permutation, question_type
 from .external import leaderboard_metrics
 from .metrics import softmax
 from .run import read_temperature
@@ -299,8 +299,8 @@ def main() -> None:
 
     pc = load_print(a.print_path)
     rows = LOADERS[a.bench](a.limit)
-    too_many = [r.id for r in rows if len(r.options) > len(LETTERS)]  # ranking items past the letter set, for every model
-    rows = [r for r in rows if len(r.options) <= len(LETTERS)]
+    too_many = [r.id for r in rows if len(r.options) > MAX_OPTIONS]  # past what a System One choice takes, for every model
+    rows = [r for r in rows if len(r.options) <= MAX_OPTIONS]
     if a.scorer == "hf":
         scorer = scorers.HFCausalScorer(a.model, pc)
         t = read_temperature(a.model, a.temperature)
@@ -313,13 +313,13 @@ def main() -> None:
     probs = []
     for r, s in zip(rows, raw):
         perm = permutation(r, a.seed)
-        shown = np.asarray(s, dtype=float) if t is None else softmax(np.asarray(s), t)
+        shown = np.asarray(s, dtype=float) if t is None else softmax(np.asarray(s), t[question_type(r)])
         canon = np.zeros(len(r.options))
         canon[perm] = shown  # shown position k holds canonical option perm[k]
         probs.append((canon / canon.sum()).tolist())
     res = {"benchmark": f"{PINS[a.bench][0]}@{PINS[a.bench][1]}", "bench": a.bench, "model": a.model,
            "scorer": a.scorer, "seed": a.seed, "temperature": t, "n": len(rows),
-           "over_window": len(getattr(scorer, "over_window", []) or []), "excluded_over_26_options": len(too_many),
+           "over_window": len(getattr(scorer, "over_window", []) or []), f"excluded_over_{MAX_OPTIONS}_options": len(too_many),
            **metric(a.bench, rows, probs),
            "seconds": time.time() - t0}
     a.out.parent.mkdir(parents=True, exist_ok=True)

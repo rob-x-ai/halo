@@ -1,8 +1,8 @@
 """The one row schema every KAI Decider print trains and is scored on.
 
 A row is one decision: a state, a question, and a fixed list of options, one of which is right. Rows never store
-answer letters: letters are assigned when a row is rendered, after the options are shuffled (unless the row is
-ordinal), so no position or letter is baked into the data.
+answer labels: labels are assigned when a row is rendered, after the options are shuffled (unless the row is ordinal
+or keyed), so no position or label is baked into the data.
 """
 
 from __future__ import annotations
@@ -17,8 +17,9 @@ CORE_FAMILIES = ("tool_gating", "policy_verdict", "policy_severity", "routing") 
 # typed_public: the same question types over public tasks, gold labels (tasksource recasts)
 FAMILIES = CORE_FAMILIES + ("typed", "typed_public")
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-MAX_OPTIONS = len(LETTERS)
+MAX_OPTIONS = 255  # the most options a System One choice takes (llama.cpp's label readers, the Decision Index)
 LABEL_METHODS = ("gold", "programmatic", "constructed")
+QUESTION_TYPES = ("noul", "choice", "score")  # System One's question types
 
 
 @dataclass
@@ -36,6 +37,7 @@ class Row:
     label_method: str
     pair_id: str | None = None  # rows of one minimal pair share it and differ in one decisive detail
     ordinal: bool = False  # options are an ordered scale: never shuffled
+    keyed: bool = False  # options carry keys tied to their position (A: ..., option_0: ...): shuffled once, when built
     label_dist: list[float] | None = None  # annotator distribution over options, when the source has one
     meta: dict[str, Any] = field(default_factory=dict)
 
@@ -59,11 +61,20 @@ def validate(row: Row) -> None:
         raise ValueError(f"{row.id}: duplicate options")
     if not 0 <= row.answer < len(row.options):
         raise ValueError(f"{row.id}: answer {row.answer} out of range")
-    if not row.state.strip() or not row.question.strip():
-        raise ValueError(f"{row.id}: empty state or question")
+    if not row.question.strip() or (not row.state.strip() and row.family not in ("typed", "typed_public")):
+        raise ValueError(f"{row.id}: empty question, or empty state outside the typed families")
     if row.label_dist is not None:
         if len(row.label_dist) != len(row.options) or abs(sum(row.label_dist) - 1.0) > 1e-6:
             raise ValueError(f"{row.id}: label_dist must be a distribution over the options")
+
+
+def question_type(row: Row) -> str:
+    """The System One question type a row is served as: typed rows and benchmark rows carry it in their subtask or
+    family; the core families are choices, the ordinal one a score."""
+    for t in QUESTION_TYPES:
+        if row.subtask in (f"typed_{t}", f"ts_{t}") or row.family in (f"so_{t}", f"td_{t}"):
+            return t
+    return "score" if row.ordinal else "choice"
 
 
 def stable_int(*parts: object) -> int:
@@ -72,9 +83,9 @@ def stable_int(*parts: object) -> int:
 
 
 def permutation(row: Row, seed: int) -> list[int]:
-    """perm[k] = canonical index of the option shown at position k. Identity for ordinal rows."""
+    """perm[k] = canonical index of the option shown at position k. Identity for ordinal and keyed rows."""
     order = list(range(len(row.options)))
-    if not row.ordinal:
+    if not (row.ordinal or row.keyed):
         random.Random(stable_int(row.id, seed)).shuffle(order)
     return order
 

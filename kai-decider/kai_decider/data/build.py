@@ -1,6 +1,6 @@
 """Builds dataset v1: every family, splits, dedup, balance, lock.
 
-    python -m kai_decider.data.build --out out/v1 [--synth out/synth] [--seed 0]
+    python -m kai_decider.data.build --out out/v1 --decision-index <kit work folder> [--synth out/synth] [--seed 0]
 
 Writes train.jsonl, calib.jsonl, test.jsonl, lock.json and stats.json. The same output serves every print; only
 the export to a trainer's format (export.py) knows about a model.
@@ -15,10 +15,24 @@ from pathlib import Path
 
 from datasets import load_dataset
 
+from ..eval import decision_index
+from ..eval.systemone import benchmark_texts
 from ..schema import Row, stable_int
 from . import policy, public_typed, routing, tool_gating
 from .common import read_rows, write_rows
-from .split import NearDupIndex, assign, balance, drop_train_overlap, sample_eval, write_lock
+from .split import (
+    COMMON_ITEMS,
+    NearDupIndex,
+    NgramIndex,
+    assign,
+    balance,
+    content_views,
+    drop_train_overlap,
+    fingerprint,
+    row_views,
+    sample_eval,
+    write_lock,
+)
 
 TRAIN_CAP = {"tool_gating": 24000, "policy_verdict": 24000, "policy_severity": 6000, "routing": 20000, "typed": 24000, "typed_public": 30000}
 TEST_CAP = {"tool_gating": 1500, "policy_verdict": 1500, "policy_severity": 600, "routing": 1500, "typed": 1000, "typed_public": 600}
@@ -69,24 +83,30 @@ def collect(seed: int, synth_dir: Path | None, public_typed_dir: Path | None = N
     return rows
 
 
-def drop_benchmark_overlap(train: list[Row]) -> tuple[list[Row], dict]:
-    """Train rows whose state is an exact or near duplicate of any public benchmark item (typed-decisions,
-    OpenDecisions, JevBench, DecisionPivot, BEV test), dropped; returns the kept rows and the drops per source."""
-    from ..eval.systemone import benchmark_texts
-
-    idx = NearDupIndex()
-    sizes = {}
-    for bench, texts in benchmark_texts().items():
-        sizes[bench] = len(texts)
-        for t in texts:
-            idx.add(t)
+def drop_benchmark_overlap(train: list[Row], di_work: Path) -> tuple[list[Row], dict]:
+    """Train rows that share text with any public benchmark item (typed-decisions, OpenDecisions, JevBench,
+    DecisionPivot, BEV test, every Decision Index item), dropped: an exact or near duplicate of any view of the item,
+    or a shared run of words. Returns the kept rows, and per benchmark the items indexed and per source the drops."""
+    items = {bench: [content_views(s) for s in states] for bench, states in benchmark_texts().items()}
+    for bench, reqs in decision_index.suite_requests(di_work).items():
+        items[f"decision-index/{bench}"] = [content_views(q["state"], *[x.get("instructions") for x in q["questions"].values()])
+                                            for q in reqs]
+    seen = Counter(fingerprint(t) for its in items.values() for views in its for t in set(views))
+    near = NearDupIndex()
+    for views in (v for its in items.values() for v in its):
+        for t in views:
+            if seen[fingerprint(t)] < COMMON_ITEMS:
+                near.add(t)
+    grams = NgramIndex(v for its in items.values() for v in its)
     kept, dropped = [], Counter()
     for r in train:
-        if idx.hits(r.state):
-            dropped[r.source] += 1
+        views = row_views(r)
+        if any(near.hits(t) for t in views) or grams.hits(views):
+            dropped[r.meta.get("ts_source") or r.source] += 1
         else:
             kept.append(r)
-    print(json.dumps({"benchmark_states_indexed": sizes, "train_rows_dropped": dict(dropped)}), flush=True)
+    sizes = {b: len(v) for b, v in items.items()}
+    print(json.dumps({"benchmark_items_indexed": sizes, "train_rows_dropped": dict(dropped)}), flush=True)
     return kept, {"indexed": sizes, "dropped_by_source": dict(dropped)}
 
 
@@ -95,6 +115,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--synth", type=Path, default=None)
     ap.add_argument("--public-typed", type=Path, default=None, help="local tasksource shards (data/raw/tasksource)")
+    ap.add_argument("--decision-index", type=Path, default=None, help="the Decision Index kit's rebuilt work folder")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--no-decontaminate", action="store_true", help="skip the public benchmark overlap check")
     ap.add_argument("--test-share", type=float, default=0.08, help="share of groups without a public test split held out")
@@ -107,7 +128,9 @@ def main() -> None:
     train, dropped = drop_train_overlap(splits)
     contaminated: dict = {}
     if not a.no_decontaminate:
-        train, contaminated = drop_benchmark_overlap(train)
+        if a.decision_index is None:
+            raise SystemExit("--decision-index is required to decontaminate (or pass --no-decontaminate)")
+        train, contaminated = drop_benchmark_overlap(train, a.decision_index)
     splits["train"] = balance(train, TRAIN_CAP, a.seed)
 
     a.out.mkdir(parents=True, exist_ok=True)
