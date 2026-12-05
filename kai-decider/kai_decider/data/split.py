@@ -132,7 +132,7 @@ def balance(rows: list[Row], cap: dict[str, int], seed: int, max_ratio: float = 
     for fam, rs in by_fam.items():
         rng = rng_for("balance", fam, seed)
         rng.shuffle(rs)
-        if fam != "routing":
+        if fam not in ("routing", "typed", "typed_public"):  # typed: drawn uniformly already; public: natural labels
             by_cls: dict[str, list[Row]] = defaultdict(list)
             for r in rs:
                 by_cls[class_key(r)].append(r)

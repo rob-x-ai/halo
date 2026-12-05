@@ -12,7 +12,10 @@ import random
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-FAMILIES = ("tool_gating", "policy_verdict", "policy_severity", "routing")
+CORE_FAMILIES = ("tool_gating", "policy_verdict", "policy_severity", "routing")  # the decision_score families
+# typed: System One questions (score / choice / noul over a JSON record), trained on and reported on their own
+# typed_public: the same question types over public tasks, gold labels (tasksource recasts)
+FAMILIES = CORE_FAMILIES + ("typed", "typed_public")
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 MAX_OPTIONS = len(LETTERS)
 LABEL_METHODS = ("gold", "programmatic", "constructed")

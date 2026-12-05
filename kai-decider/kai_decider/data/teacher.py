@@ -63,7 +63,7 @@ class Teacher:
         return self.cache_dir / h[:2] / f"{h}.json"
 
     def complete(self, messages: list[dict], max_tokens: int = 8192, temperature: float = 1.0,
-                 retries: int = 6, reasoning_effort: str = "low") -> str | None:
+                 retries: int = 12, reasoning_effort: str = "low") -> str | None:
         # Spark Open always reasons; `low` keeps the reasoning short. The content field holds the answer alone.
         body = {"model": self.model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature,
                 "top_p": 1.0, "reasoning_effort": reasoning_effort}

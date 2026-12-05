@@ -107,10 +107,36 @@ class HFCausalScorer:
 
 def _request(row: Row, seed: int) -> tuple[dict[str, Any], list[int]]:
     perm = permutation(row, seed)
+    so = row.meta.get("so")
+    if so:  # a System One benchmark question goes in its native typed form
+        return {"state": row.state, "questions": {"q": so["question"]}}, perm
     shown = [row.options[i] for i in perm]
     req = {"state": row.state, "questions": {"q": {"type": "choice", "instructions": row.question,
                                                    "criteria": {o: None for o in shown}}}}
     return req, perm
+
+
+def _answer_probs(row: Row, ans: dict, perm: list[int]) -> np.ndarray:
+    """A decider's answer to one question as probabilities in shown order."""
+    so = row.meta.get("so")
+    if not so:
+        probs = ans["probabilities"]
+        return np.array([probs[row.options[i]] for i in perm])
+    keys, qtype = so["keys"], so["question"]["type"]
+    probs = ans.get("probabilities") or {}
+    if qtype == "noul":
+        p = ans.get("noul")
+        if p is None:
+            p = probs.get("true", probs.get("yes", 0.5))
+        canon = [float(p), 1.0 - float(p)]
+    elif qtype == "score":
+        levels = so["question"].get("criteria") or []
+        canon = [float(probs.get(k, probs.get(levels[i] if i < len(levels) else k, 0.0))) for i, k in enumerate(keys)]
+    else:
+        canon = [float(probs.get(k, 0.0)) for k in keys]
+    tot = sum(canon)
+    canon = [c / tot for c in canon] if tot > 0 else [1.0 / len(keys)] * len(keys)
+    return np.array([canon[i] for i in perm])
 
 
 def _fits_or_uniform(fn, row: Row, seed: int, counter: list[str]) -> np.ndarray:
@@ -150,8 +176,7 @@ class StrandsScorer:
     def _one(self, row: Row, seed: int) -> np.ndarray:
         req, perm = _request(row, seed)
         resp = self.engine.evaluate(self.Request.model_validate(req)).model_dump(exclude_none=True)
-        probs = resp["answers"]["q"]["probabilities"]
-        return np.array([probs[row.options[i]] for i in perm])
+        return _answer_probs(row, resp["answers"]["q"], perm)
 
     def score(self, rows: list[Row], seed: int) -> list[np.ndarray]:
         return [_fits_or_uniform(self._one, r, seed, self.over_window) for r in rows]
@@ -181,8 +206,7 @@ class PplxScorer:
 
     def _one(self, row: Row, seed: int) -> np.ndarray:
         req, perm = _request(row, seed)
-        probs = self.decider.decide(req)["answers"]["q"]["probabilities"]
-        return np.array([probs[row.options[i]] for i in perm])
+        return _answer_probs(row, self.decider.decide(req)["answers"]["q"], perm)
 
     def score(self, rows: list[Row], seed: int) -> list[np.ndarray]:
         return [_fits_or_uniform(self._one, r, seed, self.over_window) for r in rows]

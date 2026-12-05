@@ -7,6 +7,8 @@ from typing import Any
 
 import numpy as np
 
+from ..schema import CORE_FAMILIES
+
 ECE_BINS = 15
 
 
@@ -96,14 +98,15 @@ def summarize(items: list[dict[str, Any]]) -> dict[str, Any]:
         for i, c in zip(its, correct):
             subs[i["subtask"]].append(c)
         res["by_subtask"] = {k: {"n": len(v), "accuracy": float(np.mean(v))} for k, v in sorted(subs.items())}
-        for flag in ("unseen_tool", "unseen_intent"):
+        for flag in ("unseen_tool", "unseen_intent", "unseen_workflow"):
             sel = [c for i, c in zip(its, correct) if (i.get("meta") or {}).get(flag)]
             if sel:
                 res[f"accuracy_{flag}"] = float(np.mean(sel))
         out[fam] = res
         # An ordinal family counts by within-one accuracy: its 9 levels are deciles of a continuous score, and exact
         # match is near chance for every model (15-18% on v0, chance 11%). Exact accuracy is still reported.
-        fam_acc[fam] = res["within_one"] if "within_one" in res else res["accuracy"]
+        if fam in CORE_FAMILIES:  # typed rows are reported on their own, outside the headline
+            fam_acc[fam] = res["within_one"] if "within_one" in res else res["accuracy"]
     all_conf = np.array([max(i["probs"]) for i in items])
     all_corr = np.array([int(np.argmax(i["probs"])) == i["answer"] for i in items], dtype=float)
     out["overall"] = {

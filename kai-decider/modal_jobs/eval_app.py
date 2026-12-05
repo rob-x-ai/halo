@@ -132,12 +132,48 @@ def eval_external(model: str, seed: int, out: str, limit: int | None) -> str:
 
 FN = {"hf": eval_hf, "strands": eval_strands, "pplx": eval_pplx}
 
+SO_BENCHES = ("typed-decisions", "opendecisions", "jevbench", "decisionpivot", "bev")
+
+
+def _so(scorer: str, model: str, bench: str, seed: int, out: str, limit: int | None) -> str:
+    cmd = [sys.executable, "-m", "kai_decider.eval.systemone", "--bench", bench, "--print", PRINT, "--scorer", scorer,
+           "--model", model, "--seed", str(seed), "--out", f"/results/{out}"]
+    if limit:
+        cmd += ["--limit", str(limit)]
+    train_vol.reload()
+    p = subprocess.run(cmd, cwd="/root/kai", capture_output=True, text=True)
+    print(p.stderr[-4000:], file=sys.stderr)
+    results.commit()
+    hf_cache.commit()
+    if p.returncode:
+        raise RuntimeError(f"{bench} failed ({p.returncode}): {p.stderr[-2000:]}")
+    return p.stdout.strip().splitlines()[-1]
+
+
+@app.function(image=hf_image, **KW)
+def so_hf(model: str, bench: str, seed: int, out: str, limit: int | None) -> str:
+    return _so("hf", model, bench, seed, out, limit)
+
+
+@app.function(image=strands_image, **KW)
+def so_strands(model: str, bench: str, seed: int, out: str, limit: int | None) -> str:
+    return _so("strands", model, bench, seed, out, limit)
+
+
+@app.function(image=pplx_image, **KW)
+def so_pplx(model: str, bench: str, seed: int, out: str, limit: int | None) -> str:
+    return _so("pplx", model, bench, seed, out, limit)
+
+
+SO_FN = {"hf": so_hf, "strands": so_strands, "pplx": so_pplx}
+
 
 @app.local_entrypoint()
 def main(which: str = "glimmer-base", seed: int = 0, limit: int = 0, latency: int = 100, model: str = "",
-         fit_t: bool = False, general: bool = False, external: bool = False):
-    """--general runs the regression check (IFEval + MMLU), --external the Typed Decisions benchmark, instead of the
-    decision eval; --limit caps IFEval prompts or Typed Decisions cases."""
+         fit_t: bool = False, general: bool = False, external: bool = False, bench: str = ""):
+    """--general runs the regression check (IFEval + MMLU), --external the Typed Decisions benchmark, --bench the
+    public System One benchmarks (comma list or "all": typed-decisions, opendecisions, jevbench, decisionpivot, bev),
+    instead of the decision eval; --limit caps IFEval prompts, Typed Decisions cases or benchmark items."""
     if which == "all-baselines":
         names = [k for k in MODELS]
     elif which == "custom":
@@ -151,6 +187,11 @@ def main(which: str = "glimmer-base", seed: int = 0, limit: int = 0, latency: in
         else:
             scorer, mid, img = MODELS[name]
         label = Path(model).name if name == "custom" else name
+        if bench:
+            for b in (SO_BENCHES if bench == "all" else bench.split(",")):
+                out = f"so-{b}-{label}-s{seed}{'-l' + str(limit) if limit else ''}.json"
+                calls.append((f"{name} {b}", SO_FN[img].spawn(mid, b, seed, out, limit or None)))
+            continue
         if external:
             if scorer != "hf":
                 raise SystemExit(f"{name}: Typed Decisions runs through the hf scorer here; Strands posts its own")

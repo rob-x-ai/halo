@@ -92,10 +92,18 @@ def _launch(cmd: list[str], log: str) -> int:
 
 
 @app.function(image=image, gpu=f"B200:{GPUS}", volumes={"/mnt/kai": vol}, timeout=12 * 3600)
-def train(run: str, extra: str = "") -> int:
-    """`extra` is space-separated CLI overrides, e.g. "--seed=1 --learning_rate=5e-5"."""
+def train(run: str, extra: str = "", export_sub: str = "") -> int:
+    """`extra` is space-separated CLI overrides, e.g. "--seed=1 --learning_rate=5e-5". `export_sub` trains on
+    /data/export/<export_sub>/train.jsonl (a per-seed export: its own option orders and soft-label draws)."""
     out = f"/mnt/kai/checkpoints/{run}"
-    cmd = ["torchrun", f"--nproc_per_node={GPUS}", "scripts/training/sft.py", f"/kai/{CONFIG}",
+    cfg = f"/kai/{CONFIG}"
+    if export_sub:
+        text = Path(cfg).read_text()
+        if "/data/export/train.jsonl" not in text:
+            raise SystemExit("config does not name /data/export/train.jsonl")
+        cfg = f"/tmp/{Path(CONFIG).stem}-{export_sub}.yaml"
+        Path(cfg).write_text(text.replace("/data/export/train.jsonl", f"/data/export/{export_sub}/train.jsonl"))
+    cmd = ["torchrun", f"--nproc_per_node={GPUS}", "scripts/training/sft.py", cfg,
            f"--output_dir={out}", *extra.split()]
     return _launch(cmd, f"train-{run}.log")
 
@@ -143,7 +151,10 @@ def soup_one(runs: list[str], out: str) -> str:
 def seeds(prefix: str, seeds: str = "0,1,2", extra: str = "") -> None:
     """Trains one run per seed in parallel, then merges each adapter: <prefix>-s<seed> on the volume."""
     runs = {int(x): f"{prefix}-s{x}" for x in seeds.split(",")}
-    calls = {k: train.spawn(r, f"--seed={k} {extra}".strip()) for k, r in runs.items()}
+    # a per-seed export (EXPORT/s<seed>/train.jsonl) when there is one, else the shared export
+    calls = {k: train.spawn(r, f"--seed={k} {extra}".strip(),
+                            f"s{k}" if (EXPORT / f"s{k}" / "train.jsonl").exists() else "")
+             for k, r in runs.items()}
     failed = [runs[k] for k, c in calls.items() if c.get() != 0]
     if failed:
         raise SystemExit(f"training failed: {failed}")

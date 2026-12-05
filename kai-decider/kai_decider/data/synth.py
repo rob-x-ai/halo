@@ -4,7 +4,7 @@ The teacher writes a scenario to a spec; the code builds the rows and fixes each
 the teacher's opinion. A second teacher call checks that the text matches its spec (validity only); scenarios
 that fail it are dropped.
 
-    python -m kai_decider.data.synth --kind tool|routing|policy --n 1500 --out ../../data/synth --env ../../.env
+    python -m kai_decider.data.synth --kind tool|routing|policy|typed --n 1500 --out ../../data/synth --env ../../.env
 
 Domains in HELDOUT_DOMAINS are written into test only, so the test set holds scenario kinds training never saw.
 """
@@ -401,7 +401,294 @@ def gen_policy(teacher: Teacher, n: int, seed: int) -> list[Row]:
     return [r for rs in teacher.map(one, jobs) for r in rs]
 
 
-GENS = {"tool": gen_tool, "routing": gen_routing, "policy": gen_policy}
+# ----------------------------------------------------------------------------------------------- typed decisions
+# System One typed questions (TypeSafe AI's schema): one JSON case record, several questions about it, each a
+# `score` (ordered levels), a `choice` (keyed options) or a `noul` (a claim that holds or not, with or without
+# criteria). A schema is one workflow's fixed question set; many cases share it, as in the public typed benchmarks.
+# None of these workflows is one of Typed Decisions' four (agent-trace observability, customer service, invoice
+# processing, security incidents) and no question set is copied from them, so a print's Typed Decisions score stays
+# zero-shot.
+
+TYPED_WORKFLOWS = [
+    "loan application underwriting review", "clinical trial site feasibility review", "research grant proposal screening",
+    "warehouse job applicant screening", "supplier onboarding review", "restaurant health inspection follow-up",
+    "rental tenant application review", "academic paper desk review", "mobile app store submission review",
+    "building permit application check", "fleet vehicle maintenance planning", "hospital bed allocation",
+    "school transfer request review", "scholarship shortlisting", "wildfire evacuation zone planning",
+    "municipal road repair prioritisation", "manufacturing defect lot disposition", "pharmacy refill request review",
+    "veterinary clinic triage", "car rental return damage assessment", "online marketplace listing quality review",
+    "freight container routing at a port", "airline crew rest compliance check", "energy grid demand response dispatch",
+    "farm irrigation scheduling", "museum artwork loan request review", "home insurance claim triage",
+    "hotel overbooking resolution", "conference talk selection", "open-source license compatibility review",
+    "survey response data cleaning review", "warehouse inventory recount planning", "charity donation acceptance review",
+    "real estate listing compliance check", "public library acquisition request", "volunteer shift assignment",
+    "sports club membership application", "ride-share driver onboarding check", "content license renewal decision",
+    "medical imaging referral prioritisation", "court filing completeness check", "translation quality review",
+    "podcast sponsorship fit review", "construction site daily safety review", "drone flight plan approval",
+    "water utility leak repair prioritisation", "university course equivalency review", "elder care home visit scheduling",
+    "film festival submission screening", "wine lot quality grading", "bike-share station rebalancing",
+    "event venue booking request review", "lab sample re-test decision", "newsletter article fact-check review",
+    "game mod upload moderation", "home renovation quote comparison", "pet adoption application review",
+    "used car trade-in appraisal", "mortgage refinance eligibility review", "seed bank accession review",
+    "zoo animal enclosure transfer planning", "telecom tower maintenance scheduling", "patent prior-art search triage",
+    "parking permit appeal review", "food bank distribution allocation", "wedding vendor shortlisting",
+    "solar panel installation site survey", "research dataset reuse request review", "school bus route change request",
+    "art restoration prioritisation", "recipe submission review for a cooking site", "job posting compliance review",
+]
+TYPED_HELDOUT = {"wine lot quality grading", "zoo animal enclosure transfer planning", "drone flight plan approval",
+                 "court filing completeness check", "medical imaging referral prioritisation", "bike-share station rebalancing",
+                 "film festival submission screening", "seed bank accession review"}
+TYPED_VIEWPOINTS = ["the intake reviewer who sees each case first", "a senior approver who signs off on cases",
+                    "an operations lead planning this week's work", "a quality and compliance checker"]
+BARE_NOUL = {"true": "The statement is true.", "false": "The statement is false."}  # what a criteria-less claim renders as
+
+TYPED_SPEC = """Schema {sid}. Design the decision questions a reviewer answers about every case in this workflow:
+"{workflow}", from the point of view of {viewpoint}.
+Write exactly these {n} questions, in this order:
+{slots}
+Return ONLY a JSON object:
+{{"case_noun": "what one case is, e.g. 'loan application'",
+  "questions": [ {{"id": snake_case, "type": "score"|"choice"|"noul", "instructions": str, "criteria": ...}} ]}}
+Formats:
+- score: "instructions" asks how much / how severe / how ready / how likely, etc. "criteria" is a list of the given
+  number of levels, lowest first, each "Label: what this level means in observable terms". Adjacent levels must be
+  distinguishable from facts in a record.
+- choice: "instructions" is a question. "criteria" is an object with the given number of options: snake_case key ->
+  one sentence saying what choosing it means. Options are mutually exclusive and together cover the realistic cases.
+- noul with criteria: "instructions" is a declarative claim about the case (for example "This application needs a
+  second reviewer."), and "criteria" is {{"true": what it means when the claim holds, "false": what it means when it does not}}.
+- noul without criteria: "instructions" is a declarative claim; leave "criteria" out.
+Rules: every question must be decidable from facts in one case record. The questions cover different aspects; no two
+ask the same thing. The organisation is fictional; no real people or companies.
+"""
+
+TYPED_STATE = """Request {cid}. Workflow: "{workflow}" (reviewer: {viewpoint}). One case is a {noun}.
+Write the case record the reviewer sees: ONE JSON object with {fields} top-level fields (nested objects and lists
+allowed), about {size} characters when printed compactly. Use concrete facts: numbers, dates, counts, statuses,
+short free-text notes, history. {flavor}
+The questions the reviewer will answer, and the answer this case must lead to:
+{qa}
+Rules:
+- A careful reviewer who reads only the record must reach every listed answer.
+- {clarity}
+- Never state an answer: no field may name a level, an option key, a verdict or a recommendation (no "risk_level",
+  "priority", "decision", "recommended_action" or similar fields), and no text may quote the level or option wording.
+- All names and values are fictional. Do not put the request reference above anywhere in the record.
+Return ONLY the JSON object.
+"""
+TYPED_TEXT_STATE = """Request {cid}. Workflow: "{workflow}" (reviewer: {viewpoint}). One case is a {noun}.
+Write the document the reviewer reads for this case: {doc}, plain text (not JSON), about {size} characters, {lang}.
+Use concrete facts: names of fictional people and places, numbers, dates, what was said or found. {flavor}
+The questions the reviewer will answer, and the answer this case must lead to:
+{qa}
+Rules:
+- A careful reviewer who reads only the document must reach every listed answer.
+- {clarity}
+- Never state an answer: the document must not name a level, an option key, a verdict or a recommendation in the
+  questions' terms, and must not quote the level or option wording.
+- All names and values are fictional. Do not put the request reference above anywhere in the document.
+Return ONLY the document text.
+"""
+TYPED_DOCS = ["an email thread of two or three messages", "an intake form with free-text answers", "a staff member's case note",
+              "a short call summary", "a chat conversation between the requester and staff", "an inspection or review report",
+              "the relevant policy excerpt followed by the request it applies to", "a ticket with a description and comments",
+              "a letter from the requester", "meeting minutes where the case was discussed"]
+TYPED_LANGS = ["French", "German", "Spanish", "Portuguese", "Italian", "Dutch", "Japanese", "Chinese", "Hindi", "Arabic",
+               "Turkish", "Polish", "Korean", "Indonesian", "Swedish"]
+TYPED_CLARITY = {
+    "clear": "Make the facts point plainly to each listed answer.",
+    "borderline": "Make the case realistic, not one-sided: include at least one fact that pulls toward a neighbouring "
+                  "answer, while the balance of the evidence still favours each listed answer.",
+}
+TYPED_FLAVORS = ["Include one free-text note written by a staff member.", "Include a short list of earlier events with dates.",
+                 "Include one or two fields that do not bear on the questions.", "Leave one field null, as real records do.",
+                 "Use nested objects for related facts.", "Include a numeric threshold from the organisation's rules."]
+
+TYPED_BLIND = """Read the case record and answer every question. Answer ONLY a JSON object {{question_id: answer}}, where
+the answer is the level number for a score question, the option key for a choice question, and true or false for a claim.
+
+Case record:
+{state}
+
+Questions:
+{qs}
+"""
+
+
+def _typed_slots(rng: random.Random) -> list[tuple[str, int, bool]]:
+    """(type, number of options, has criteria) per question: two scores, a choice, a claim, and one more of either,
+    in the proportions of the public typed benchmarks (scores mostly 4 levels, choices 4-5 options, a third of claims bare)."""
+    kinds = ["score", "score", "choice", "noul", rng.choice(["choice", "noul"])]
+    out = []
+    for k in kinds:
+        if k == "score":
+            out.append((k, 5 if rng.random() < 0.15 else 4, True))
+        elif k == "choice":
+            out.append((k, 5 if rng.random() < 0.33 else 4, True))
+        else:
+            out.append((k, 2, rng.random() >= 0.33))
+    return out
+
+
+def _slot_text(i: int, slot: tuple[str, int, bool]) -> str:
+    k, n, crit = slot
+    if k == "score":
+        return f"{i}. score with {n} levels"
+    if k == "choice":
+        return f"{i}. choice with {n} options"
+    return f"{i}. noul {'with criteria' if crit else 'without criteria (a bare claim)'}"
+
+
+def _typed_spec_ok(sc, slots) -> list[dict] | None:
+    if not isinstance(sc, dict) or not isinstance(sc.get("questions"), list) or len(sc["questions"]) != len(slots):
+        return None
+    qs, ids = [], set()
+    for q, (k, n, crit) in zip(sc["questions"], slots):
+        if not isinstance(q, dict) or q.get("type") != k or not str(q.get("instructions", "")).strip():
+            return None
+        qid = str(q.get("id", "")).strip()
+        if not qid or qid in ids:
+            return None
+        ids.add(qid)
+        c = q.get("criteria")
+        if k == "score":
+            if not (isinstance(c, list) and len(c) == n and all(isinstance(x, str) and x.strip() for x in c)):
+                return None
+        elif k == "choice":
+            if not (isinstance(c, dict) and len(c) == n and all(isinstance(v, str) and v.strip() for v in c.values())):
+                return None
+        else:
+            if crit and not (isinstance(c, dict) and set(c) == {"true", "false"}):
+                return None
+            c = c if crit else None
+        qs.append({"id": qid, "type": k, "instructions": q["instructions"].strip(), "criteria": c})
+    return qs
+
+
+def _typed_options(q: dict) -> tuple[list[str], list[str]]:
+    """(answer keys, rendered options) in the shape the Typed Decisions adapter renders: levels as their own text,
+    keyed options and claims as "key: description"."""
+    if q["type"] == "score":
+        return [str(i) for i in range(len(q["criteria"]))], list(q["criteria"])
+    crit = q["criteria"] or BARE_NOUL
+    keys = ["true", "false"] if q["type"] == "noul" else list(crit)
+    return keys, [f"{k}: {crit[k]}" for k in keys]
+
+
+def _blind_key(q: dict, v) -> str | None:
+    if q["type"] == "noul":
+        if isinstance(v, bool):
+            return "true" if v else "false"
+        s = str(v).strip().lower()
+        return s if s in ("true", "false") else None
+    s = str(v).strip()
+    if q["type"] == "score":
+        s = s.split(":")[0].strip()
+        return s if s.isdigit() else None
+    return s
+
+
+def gen_typed(teacher: Teacher, n: int, seed: int, style: str = "json") -> list[Row]:
+    """n cases over every workflow x viewpoint schema. Per case the code draws each question's answer, the teacher
+    writes a record that implies them, and a blind teacher pass (no answers shown) must reach the same answer for a
+    question to become a row."""
+    schemas = [(f"syn-typ-{seed}-{wi}-{vi}", wf, vp) for wi, wf in enumerate(TYPED_WORKFLOWS)
+               for vi, vp in enumerate(TYPED_VIEWPOINTS)]
+    if n < len(schemas):  # a small run (a smoke test) spreads its cases over n schemas
+        schemas = schemas[:: len(schemas) // n][:n]
+
+    def spec_one(s):
+        sid, wf, vp = s
+        slots = _typed_slots(rng_for(sid, "slots"))
+        prompt = TYPED_SPEC.format(sid=sid, workflow=wf, viewpoint=vp, n=len(slots),
+                                   slots="\n".join(_slot_text(i + 1, sl) for i, sl in enumerate(slots)))
+        sc = parse_json(teacher.complete([{"role": "user", "content": prompt}]))
+        qs = _typed_spec_ok(sc, slots)
+        return {"noun": str(sc.get("case_noun") or "case"), "questions": qs} if qs else None
+
+    specs = teacher.map(spec_one, schemas)
+    print(json.dumps({"schemas": len(schemas), "valid": sum(s is not None for s in specs)}), flush=True)
+    per = -(-n // len(schemas))
+    tag = "c" if style == "json" else "t"
+    jobs = [(s, sp, f"{s[0]}-{tag}{j}") for s, sp in zip(schemas, specs) if sp for j in range(per)]
+
+    def case_one(job):
+        (sid, wf, vp), sp, cid = job
+        rng = rng_for(cid, "answers")
+        qs = sp["questions"]
+        want = {}
+        qa = []
+        for q in qs:
+            keys, opts = _typed_options(q)
+            a = rng.randrange(len(keys))
+            want[q["id"]] = a
+            if q["type"] == "score":
+                qa.append(f'- {q["id"]} [score] {q["instructions"]} -> level {a} of 0..{len(keys) - 1}: "{opts[a]}"')
+            elif q["type"] == "choice":
+                qa.append(f'- {q["id"]} [choice] {q["instructions"]} -> {opts[a]}')
+            else:
+                qa.append(f'- {q["id"]} [claim] "{q["instructions"]}" -> {keys[a]}')
+        clarity = "clear" if rng.random() < 0.5 else "borderline"
+        lang = "English"
+        if style == "text":
+            lang = rng.choice(TYPED_LANGS) if rng.random() < 0.15 else "English"
+            prompt = TYPED_TEXT_STATE.format(cid=cid, workflow=wf, viewpoint=vp, noun=sp["noun"], doc=rng.choice(TYPED_DOCS),
+                                             size=rng.choice([300, 450, 600, 800, 1100, 1600]),
+                                             lang="in English" if lang == "English" else f"written in {lang}",
+                                             flavor=rng.choice(TYPED_FLAVORS[:3]), qa="\n".join(qa),
+                                             clarity=TYPED_CLARITY[clarity])
+            text = (teacher.complete([{"role": "user", "content": prompt}]) or "").strip()
+            if len(text) < 150 or text.startswith("{"):
+                return []
+            state = text
+        else:
+            prompt = TYPED_STATE.format(cid=cid, workflow=wf, viewpoint=vp, noun=sp["noun"], fields=rng.randint(4, 12),
+                                        size=rng.choice([300, 400, 550, 700, 850]),
+                                        flavor=" ".join(rng.sample(TYPED_FLAVORS, k=rng.randint(1, 2))),
+                                        qa="\n".join(qa), clarity=TYPED_CLARITY[clarity])
+            st = parse_json(teacher.complete([{"role": "user", "content": prompt}]))
+            if not isinstance(st, dict) or len(st) < 3:
+                return []
+            state = json.dumps(st, indent=1, ensure_ascii=False)
+        if "syn-typ" in state.lower():  # the request reference leaked into the record
+            return []
+        blind_q = []
+        for q in qs:
+            keys, opts = _typed_options(q)
+            if q["type"] == "score":
+                blind_q.append(f'- {q["id"]} (score): {q["instructions"]}\n  levels: ' +
+                               "; ".join(f"{i} = {o}" for i, o in enumerate(opts)))
+            elif q["type"] == "choice":
+                blind_q.append(f'- {q["id"]} (choice): {q["instructions"]}\n  options: ' +
+                               "; ".join(f"{k} = {q['criteria'][k]}" for k in keys))
+            else:
+                c = q["criteria"]
+                blind_q.append(f'- {q["id"]} (claim, true or false): {q["instructions"]}' +
+                               (f'\n  true = {c["true"]}; false = {c["false"]}' if c else ""))
+        chk = parse_json(teacher.complete([{"role": "user", "content": TYPED_BLIND.format(
+            state=state, qs="\n".join(blind_q))}], temperature=0.0, max_tokens=4096))
+        if not isinstance(chk, dict):
+            return []
+        meta = {"workflow": wf, "viewpoint": vp, "clarity": clarity, "case": cid, "style": style, "language": lang}
+        if wf in TYPED_HELDOUT:
+            meta.update({"force_split": "test", "unseen_workflow": True})
+        rows = []
+        for q in qs:
+            keys, opts = _typed_options(q)
+            if _blind_key(q, chk.get(q["id"])) != keys[want[q["id"]]]:
+                continue
+            rows.append(Row(id=f"{cid}/{q['id']}", family="typed", subtask=f"typed_{q['type']}", state=state,
+                            question=q["instructions"], options=opts, answer=want[q["id"]], group=sid, source=SOURCE,
+                            license=LICENSE, label_method="constructed", ordinal=q["type"] == "score",
+                            meta={**meta, "bare": q["type"] == "noul" and not q["criteria"],
+                                  "dedup_text": f"{q['instructions']}\n{state}"}))
+        return rows if len(rows) >= 3 else []  # a record that misses most of its answers is not trusted for any
+
+    return [r for rs in teacher.map(case_one, jobs) for r in rs]
+
+
+GENS = {"tool": gen_tool, "routing": gen_routing, "policy": gen_policy, "typed": gen_typed,
+        "typed_text": lambda teacher, n, seed: gen_typed(teacher, n, seed, style="text")}
 
 
 def main() -> None:
