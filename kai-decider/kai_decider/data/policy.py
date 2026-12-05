@@ -190,7 +190,7 @@ def aegis(ds, split_name: str, seed: int = 0) -> Iterator[Row]:
         for k in extra:
             base_prohib[k] = AEGIS_DEFS[k]
         if label == "safe":
-            allowed = {k: AEGIS_DEFS[k] for k in SWAPPABLE if k not in base_prohib and rng.random() < 0.3}
+            allowed = {k: AEGIS_DEFS[k] for k in sorted(SWAPPABLE) if k not in base_prohib and rng.random() < 0.3}
             yield _verdict_row(f"{rid}-safe", sub, state_for(base_prohib, allowed), rng, ALLOW, group,
                                "nvidia/Aegis-AI-Content-Safety-Dataset-2.0", "cc-by-4.0", meta=meta)
             continue
