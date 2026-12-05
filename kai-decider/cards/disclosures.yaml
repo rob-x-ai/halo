@@ -1,0 +1,20 @@
+# Statements every KAI Decider card carries (model card and dataset card), included verbatim by the card renderer.
+# Placeholders in braces are filled from the build, never by hand: {benchmark_drops} from the dataset lock
+# (dropped_train_benchmark_overlap), {shared_sources} from compare_sources() over the training sources and the
+# benchmarks' declared upstream datasets.
+
+competition: "Made for the White Circle Halo Competition."
+
+built_with: "Built with Muse Spark Open."
+
+# Decided with the participant on 2026-12-05: disclose source-level overlap with the public benchmarks.
+benchmark_exposure: >-
+  The public typed-decision benchmarks reported here (Typed Decisions, OpenDecisions, JevBench public tiers,
+  DecisionPivot, BEV) are used for evaluation only. Before training, every training row was checked against every
+  item of all five, by exact hash and by MinHash near-duplicate match (character 5-grams, threshold 0.7), and every
+  match was dropped: {benchmark_drops} rows, counted per source in the dataset lock. No benchmark item is in the
+  training data. Source-level overlap remains: the training mix contains other examples from public datasets that
+  BEV and DecisionPivot's reference track were also built from ({shared_sources}), through the programmatic families
+  and the tasksource typed decisions. Scores on BEV and on DecisionPivot's reference track are therefore not
+  zero-shot at the dataset level. We found no shared source with Typed Decisions, OpenDecisions, JevBench or
+  DecisionPivot's core track.
