@@ -190,6 +190,11 @@ def compare_sources(rows: list[Row], suite: Path) -> dict:
             "near": [{"training": t, "benchmark_source": x, "benchmark": b} for t, x, b in sorted(near)]}
 
 
+def shared_sources_text(report: dict) -> str:
+    """The cards' {shared_sources}: each shared dataset with the benchmarks that declare it."""
+    return "; ".join(f"{s['dataset']} ({', '.join(s['benchmarks'])})" for s in report["shared"])
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="source-level overlap of a dataset build's training split")
     ap.add_argument("--data", type=Path, required=True)

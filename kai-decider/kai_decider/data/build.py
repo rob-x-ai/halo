@@ -91,6 +91,7 @@ def drop_benchmark_overlap(train: list[Row], di_suite: Path) -> tuple[list[Row],
     for bench, reqs in decision_index.suite_requests(di_suite).items():
         items[f"decision-index/{bench}"] = [content_views(q["state"], *[x.get("instructions") for x in q["questions"].values()])
                                             for q in reqs]
+    print(json.dumps({"decontaminate": "indexing", "items": sum(map(len, items.values()))}), flush=True)
     seen = Counter(fingerprint(t) for its in items.values() for views in its for t in set(views))
     near = NearDupIndex()
     for views in (v for its in items.values() for v in its):
@@ -98,8 +99,11 @@ def drop_benchmark_overlap(train: list[Row], di_suite: Path) -> tuple[list[Row],
             if seen[fingerprint(t)] < COMMON_ITEMS:
                 near.add(t)
     grams = NgramIndex(v for its in items.values() for v in its)
+    print(json.dumps({"decontaminate": "checking", "train_rows": len(train)}), flush=True)
     kept, dropped = [], Counter()
-    for r in train:
+    for i, r in enumerate(train):
+        if i % 20000 == 0:
+            print(json.dumps({"decontaminate": "progress", "checked": i, "dropped": sum(dropped.values())}), flush=True)
         views = row_views(r)
         if any(near.hits(t) for t in views) or grams.hits(views):
             dropped[r.meta.get("ts_source") or r.source] += 1

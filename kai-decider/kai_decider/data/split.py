@@ -125,7 +125,10 @@ class NgramIndex:
 
     def hits(self, texts: list[str]) -> bool:
         g = np.concatenate([_ngrams(t) for t in texts] or [_EMPTY])
-        return bool(g.size) and bool(np.isin(g, self.grams).any())
+        if not g.size or not self.grams.size:
+            return False
+        at = np.minimum(np.searchsorted(self.grams, g), self.grams.size - 1)  # self.grams is sorted (np.unique)
+        return bool((self.grams[at] == g).any())
 
 
 def content_views(*values: object) -> list[str]:
