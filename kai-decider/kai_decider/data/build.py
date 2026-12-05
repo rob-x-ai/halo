@@ -35,7 +35,7 @@ from .split import (
     write_lock,
 )
 
-TRAIN_CAP = {"tool_gating": 24000, "policy_verdict": 24000, "policy_severity": 6000, "routing": 20000, "typed": 24000, "typed_public": 200000}
+TRAIN_CAP = {"tool_gating": 24000, "policy_verdict": 24000, "policy_severity": 6000, "routing": 20000, "typed": 24000, "typed_public": 30000}
 TEST_CAP = {"tool_gating": 1500, "policy_verdict": 1500, "policy_severity": 600, "routing": 1500, "typed": 1000, "typed_public": 600}
 CALIB_CAP = {"tool_gating": 400, "policy_verdict": 400, "policy_severity": 200, "routing": 400, "typed": 300, "typed_public": 200}
 
