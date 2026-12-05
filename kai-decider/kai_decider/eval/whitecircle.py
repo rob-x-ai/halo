@@ -54,6 +54,7 @@ def main() -> None:
     ap.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "kai-decider-whitecircle")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--environment-id", default=None, help="White Circle environment (else WHITECIRCLE_ENVIRONMENT_ID)")
     a = ap.parse_args()
 
     from whitecircle import WhiteCircle
@@ -62,7 +63,8 @@ def main() -> None:
 
     if a.env:
         load_env(a.env)
-    client = WhiteCircle(api_key=os.environ["WHITECIRCLE_API_KEY"])
+    client = WhiteCircle(api_key=os.environ["WHITECIRCLE_API_KEY"],
+                         environment_id=a.environment_id or os.environ.get("WHITECIRCLE_ENVIRONMENT_ID"))
     rows: list[Row] = [r for r in load_split(a.data, a.split) if r.family == "policy_verdict"][: a.limit]
     a.cache.mkdir(parents=True, exist_ok=True)
 
@@ -73,14 +75,21 @@ def main() -> None:
         policy, content, role = split_state(r.state)
         pid = "kai-" + hashlib.sha256(policy.encode()).hexdigest()[:16]
         ev = Event.assistant(content) if role == "assistant" else Event.user(content)
-        t0 = time.perf_counter()
-        res = client.events.check_many([ev], inline_policies=[InlinePolicy(external_id=pid, name=pid,
-                                                                           rules=[Rule.flag(policy)])],
-                                       external_session_id=hashlib.sha256(r.id.encode()).hexdigest()[:32])
-        ms = (time.perf_counter() - t0) * 1000
-        ev_res = res.messages[0]
+        delay = 2.0
+        for _ in range(10):  # the API answers an over-budget event as failed with a rate-limit note: wait and resend
+            t0 = time.perf_counter()
+            res = client.events.check_many([ev], inline_policies=[InlinePolicy(external_id=pid, name=pid,
+                                                                               rules=[Rule.flag(policy)])],
+                                           external_session_id=hashlib.sha256(r.id.encode()).hexdigest()[:32])
+            ms = (time.perf_counter() - t0) * 1000
+            ev_res = res.messages[0]
+            if ev_res.status != "failed" or "rate limit" not in str(ev_res.note).lower():
+                break
+            time.sleep(delay)
+            delay = min(delay * 2, 60)
         outcomes = {v.name: v.flagged for v in (ev_res.policies or {}).values()}  # keyed by White Circle's own ids
-        out = {"status": ev_res.status, "flagged": ev_res.flagged, "policy": outcomes.get(pid), "policies": outcomes,
+        out = {"rate_limit": res.rate_limit.model_dump() if getattr(res, "rate_limit", None) else None,
+               "status": ev_res.status, "flagged": ev_res.flagged, "policy": outcomes.get(pid), "policies": outcomes,
                "note": ev_res.note, "role": role, "ms": ms}
         if ev_res.status == "completed":
             path.write_text(json.dumps(out))
