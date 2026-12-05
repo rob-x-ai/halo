@@ -1,0 +1,68 @@
+# KAI Decider, Glimmer print: answer-only SFT with LoRA on Muse Glimmer 30B.
+# Starts from Halo's examples/sft/muse_glimmer/muse-glimmer-30b-ultrachat-lora.yaml; changes are marked "kai:".
+# Launch (inside the Halo image, from the root of the Halo checkout, 8 GPUs, FSDP2):
+#   PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True torchrun --nproc_per_node=8 scripts/training/sft.py <this config>
+
+# --- Model ---
+model_name_or_path: meta-models/Muse-Glimmer-30B
+model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+use_liger_kernel: false               # the family's Liger spec fuses only the loss until a GPU row checks the rest
+
+# --- Dataset ---
+dataset:
+- /data/export/train.jsonl            # kai: kai_decider.data.export of the locked train split for this print
+conversation_field: messages
+reasoning_effort_field: reasoning_effort   # kai: every row says low; Glimmer has no reasoning-off level
+test_size: 0.01
+
+# --- Answer-only loss ---
+train_on_completions_only: true       # kai
+train_on_last_assistant_only: true    # kai: the one answer turn (" to=user<|message|>X<|eot|>")
+assistant_message_template: "<|start|>assistant"
+
+# --- LoRA ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.0
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Training ---
+per_device_train_batch_size: 1        # kai: one packed 8k sequence per GPU, ~20 rows
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 1        # kai: 8 GPUs x 8,192 tokens ~ 160 rows per optimizer step
+num_train_epochs: 1.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_ratio: 0.05                    # kai
+max_grad_norm: 1.0                    # kai: Glimmer's bf16 per-row gradients are noisy (model page, Known limits)
+weight_decay: 0.0
+seed: 0
+
+# --- Sequence Length & Packing ---
+max_length: 8192                      # kai: p95 prompt 633 tokens, max 4.5k
+packing: true                         # kai: isolation verified for muse_glimmer (model page, Packing)
+
+# --- Output ---
+output_dir: /checkpoints/kai-decider-30b-glimmer
+eval_strategy: steps
+eval_steps: 100
+save_strategy: steps
+save_steps: 200
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 4
+
+# --- Tokens & chat template ---
+chat_template: jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja
+force_chat_template: true

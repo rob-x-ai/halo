@@ -1,0 +1,119 @@
+"""Scores models on the locked held-out set on Modal, every model on the same GPU type (H200) for comparable latency.
+
+    KAI_DATA=../../data/v1 modal run modal_jobs/eval_app.py --which glimmer-base --seed 0
+    modal run modal_jobs/eval_app.py --which all-baselines --limit 600
+
+Results land in the `kai-results` volume as <tag>-<which>-s<seed>.json, with every row's probabilities.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import modal
+
+REPO = Path(__file__).resolve().parent.parent
+# Data and secrets live outside the repo, next to the private copy (KAI_DATA_ROOT overrides).
+DATA_ROOT = Path(os.environ.get("KAI_DATA_ROOT", REPO.parent.parent / "data"))
+DATA = os.environ.get("KAI_DATA", str(DATA_ROOT / "v1"))
+TAG = os.environ.get("KAI_TAG", Path(DATA).name)
+GPU = os.environ.get("KAI_EVAL_GPU", "H200")
+PRINT = "prints/kai-decider-30b-glimmer.yaml"
+
+app = modal.App("kai-decider-eval")
+hf_cache = modal.Volume.from_name("kai-hf-cache", create_if_missing=True)
+results = modal.Volume.from_name("kai-results", create_if_missing=True)
+train_vol = modal.Volume.from_name("kai-train", create_if_missing=True, version=2)  # merged prints, read-only here
+VOLS = {"/cache/hf": hf_cache, "/results": results, "/mnt/kai": train_vol}
+ENV = {"HF_HOME": "/cache/hf", "HF_XET_HIGH_PERFORMANCE": "1", "TOKENIZERS_PARALLELISM": "false",
+       "PYTHONPATH": "/root/kai"}
+
+
+def _with_code(img: modal.Image) -> modal.Image:
+    return (img.env(ENV)
+            .add_local_dir(REPO / "kai_decider", "/root/kai/kai_decider", ignore=["**/._*", "**/__pycache__"])
+            .add_local_dir(REPO / "prints", "/root/kai/prints", ignore=["**/._*"])
+            .add_local_dir(DATA, "/data", ignore=["**/._*"]))
+
+
+hf_image = _with_code(modal.Image.debian_slim(python_version="3.12").pip_install(
+    "torch>=2.8", "transformers==5.24.1", "accelerate", "datasets", "numpy", "pyyaml", "huggingface_hub"))
+strands_image = _with_code(modal.Image.debian_slim(python_version="3.12").pip_install(
+    "strands-decider==0.4.0", "transformers==5.24.1", "datasets", "numpy", "pyyaml"))
+pplx_image = _with_code(modal.Image.debian_slim(python_version="3.12").pip_install(
+    "torch==2.14.0", "torchvision==0.29.0", "transformers==5.17.0", "safetensors==0.8.0", "pillow==12.3.0",
+    "huggingface-hub==1.31.0", "datasets", "numpy", "pyyaml"))
+
+MODELS = {
+    # which: (scorer, model id, image)
+    "glimmer-base": ("hf", "meta-models/Muse-Glimmer-30B", "hf"),
+    "strands-v2-e4b": ("strands", "StrandsAgents/strands-decider-E4B-gemma4-v2-2611", "strands"),
+    "strands-v2-31b": ("strands", "StrandsAgents/strands-decider-31B-gemma4-v2-2611", "strands"),
+    "strands-v1-26b-a4b": ("strands", "StrandsAgents/strands-decider-26B-A4B-gemma4-v1-2610", "strands"),
+    "pplx-v1.3": ("pplx", "perplexity-ai/pplx-decider-v1.3", "pplx"),
+}
+
+
+def _run(scorer: str, model: str, seed: int, limit: int | None, latency: int, out: str, fit_t: bool) -> str:
+    cmd = [sys.executable, "-m", "kai_decider.eval.run", "--print", PRINT, "--scorer", scorer, "--model", model,
+           "--data", "/data", "--seed", str(seed), "--latency", str(latency), "--out", f"/results/{out}"]
+    if limit:
+        cmd += ["--limit", str(limit)]
+    if fit_t:
+        cmd += ["--fit-temperature-on", "calib"]
+    p = subprocess.run(cmd, cwd="/root/kai", capture_output=True, text=True)
+    print(p.stderr[-4000:], file=sys.stderr)
+    results.commit()
+    hf_cache.commit()
+    if p.returncode:
+        raise RuntimeError(f"eval failed ({p.returncode}): {p.stderr[-2000:]}")
+    return p.stdout.strip().splitlines()[-1]
+
+
+KW = dict(gpu=GPU, volumes=VOLS, timeout=4 * 3600, secrets=[])
+
+
+@app.function(image=hf_image, **KW)
+def eval_hf(model: str, seed: int, limit: int | None, latency: int, out: str, fit_t: bool) -> str:
+    return _run("hf", model, seed, limit, latency, out, fit_t)
+
+
+@app.function(image=strands_image, **KW)
+def eval_strands(model: str, seed: int, limit: int | None, latency: int, out: str, fit_t: bool) -> str:
+    return _run("strands", model, seed, limit, latency, out, fit_t)
+
+
+@app.function(image=pplx_image, **KW)
+def eval_pplx(model: str, seed: int, limit: int | None, latency: int, out: str, fit_t: bool) -> str:
+    return _run("pplx", model, seed, limit, latency, out, fit_t)
+
+
+FN = {"hf": eval_hf, "strands": eval_strands, "pplx": eval_pplx}
+
+
+@app.local_entrypoint()
+def main(which: str = "glimmer-base", seed: int = 0, limit: int = 0, latency: int = 100, model: str = "",
+         fit_t: bool = False):
+    if which == "all-baselines":
+        names = [k for k in MODELS]
+    elif which == "custom":
+        names = ["custom"]
+    else:
+        names = which.split(",")
+    calls = []
+    for name in names:
+        if name == "custom":  # a Hub id, or a merged print on the kai-train volume (/mnt/kai/merged/<run>)
+            scorer, mid, img = "hf", model, "hf"
+        else:
+            scorer, mid, img = MODELS[name]
+        label = Path(model).name if name == "custom" else name
+        out = f"{TAG}-{label}-s{seed}.json"
+        calls.append((name, FN[img].spawn(mid, seed, limit or None, latency, out, fit_t)))
+    for name, c in calls:
+        try:
+            print(name, c.get())
+        except Exception as e:  # one failed baseline must not hide the others
+            print(name, "FAILED", str(e)[:1500])

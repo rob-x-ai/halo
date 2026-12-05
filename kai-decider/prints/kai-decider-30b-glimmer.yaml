@@ -1,0 +1,32 @@
+# KAI Decider print: Muse Glimmer 30B. The only file that is specific to this base model.
+name: kai-decider-30b-glimmer
+track: ft-meta
+
+base:
+  hub_id: meta-models/Muse-Glimmer-30B
+  revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+  # transformers maps no causal-LM class for muse_glimmer: the composite loads whole, text rows never reach the tower
+  auto_class: AutoModelForImageTextToText
+  dtype: bfloat16
+
+chat:
+  # Eval renders with the tokenizer's own (hub) template; training renders with Halo's pinned copy. Both give the
+  # same text for a decision row (tests/test_render_parity.py holds them together).
+  eval_template_kwargs: {reasoning_strength: low}
+  # Glimmer has no reasoning-off level; low plus a direct `to=user` answer segment keeps it from reasoning first.
+  # The answer letter follows this prefill, after the generation prompt.
+  answer_prefill: " to=user<|message|>"
+
+halo:
+  base_recipe: examples/sft/muse_glimmer/muse-glimmer-30b-ultrachat-lora.yaml
+  chat_template: jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja
+  assistant_message_template: "<|start|>assistant"
+  # per-row columns the Halo config reads
+  row_columns: {reasoning_effort: low}
+  reasoning_effort_field: reasoning_effort
+  lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+  gpus: 8
+  gpu_type: B200
+
+output:
+  hf_repo: kroonen-ai/kai-decider-30b-glimmer
