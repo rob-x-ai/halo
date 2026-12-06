@@ -33,8 +33,9 @@ and its options, one of which is right. Each label comes from the source's gold 
 (`label_method`). The teacher, Muse Spark Open (`{{ teacher }}`, through the Baseten Model API), writes the text of the
 synthetic rows and filters them for validity, but it does not choose any label.
 
-[{{ model_repo }}](https://huggingface.co/{{ model_repo }}) is the {{ print_name }} print, trained on
-`export/{{ print_name }}/train.jsonl`.
+{% for pr in prints %}[{{ pr.repo }}](https://huggingface.co/{{ pr.repo }}) is the {{ pr.name }} print, trained on
+`export/{{ pr.name }}/train.jsonl`.
+{% endfor %}
 
 ## Files
 
@@ -47,7 +48,8 @@ synthetic rows and filters them for validity, but it does not choose any label.
 | `stats.json` | Rows per subtask and per source in each split |
 | `shared-sources.json` | The datasets the training rows share with public benchmarks, and how each was matched |
 | `qa.json` | The data gate's report (`kai_decider.data.qa`) |
-| `export/{{ print_name }}/` | The training split rendered for {{ print_name }}, the exact file it trained on, with `export.json` |
+{% for pr in prints %}| `export/{{ pr.name }}/` | The training split rendered for {{ pr.name }}, the exact file it trained on, with `export.json` |
+{% endfor -%}
 | `sources/synth/` | The teacher-written rows before the split, as the build reads them |
 | `LICENSE-MUSE-SPARK-OPEN.md` | The license of the teacher's output |
 
@@ -84,8 +86,9 @@ The code is the `kai-decider` folder of the submission's Halo repository.
 python -m kai_decider.data.synth --kind <tool|routing|policy|typed|typed_text> --n <rows> --out sources/synth
 python -m kai_decider.data.build --synth sources/synth --public-typed <tasksource shards> \
     --decision-index <Decision Index suite 0.3> --out v1
-python -m kai_decider.data.export --data v1 --print prints/{{ print_name }}.yaml --out export/{{ print_name }}
-python -m kai_decider.data.qa --data v1 --print prints/{{ print_name }}.yaml --export export/{{ print_name }}
+{% for pr in prints %}python -m kai_decider.data.export --data v1 --print prints/{{ pr.name }}.yaml --out export/{{ pr.name }}
+python -m kai_decider.data.qa --data v1 --print prints/{{ pr.name }}.yaml --export export/{{ pr.name }}
+{% endfor -%}
 ```
 
 The build and the export are deterministic: run again on the same inputs, they write the same bytes, which

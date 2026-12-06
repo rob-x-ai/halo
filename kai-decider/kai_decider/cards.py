@@ -26,6 +26,7 @@ from .sources import shared_sources_text
 CARDS = Path(__file__).resolve().parent.parent / "cards"
 DISCLOSURES = CARDS / "disclosures.yaml"
 FAMILIES = CARDS / "families.yaml"
+PRINTS = CARDS.parent / "prints"
 TEACHER_SOURCE = "synthetic/muse-spark-open"
 OLLAMA, LLAMA_CPP = "v0.40.21", "b12973"  # the runtime builds the GGUFs are checked on
 
@@ -121,10 +122,12 @@ def dataset_card(data: Path, print_path: Path) -> str:
     pc = load_print(print_path)
     train_rows, families = _families(data)
     split = json.loads((data / "lock.json").read_text())["files"]
-    raw = yaml.safe_load(Path(print_path).read_text())
+    # every released print (one with saved results) trained on this data; the print named first
+    others = [load_print(p) for p in sorted(PRINTS.glob("*.yaml")) if not p.name.startswith("._")]
+    released = [pc] + [o for o in others if o.name != pc.name and (CARDS / "results" / f"{o.name}.json").exists()]
     return _render("dataset-card.jinja", d=disclosures(data), train_rows=train_rows, calib_rows=split["calib"]["rows"],
                    test_rows=split["test"]["rows"], families=families, licenses=_licenses(data), teacher=TEACHER_MODEL,
-                   print_name=pc.name, model_repo=raw["output"]["hf_repo"])
+                   prints=[{"name": r.name, "repo": r.output["hf_repo"]} for r in released])
 
 
 def gguf_card(data: Path, print_path: Path, release: Path, model_release: Path) -> str:
