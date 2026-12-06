@@ -31,7 +31,7 @@ training rows; each model's per-type temperatures are fitted on the 1,886 calibr
 
 | Point | Base | Fine-tuned |
 |---|---|---|
-| Held-out micro accuracy, % | 83.59 | 88.35 |
+| Held-out micro accuracy, % | 83.59 | 88.26 |
 | Held-out ECE (lower is better) | 0.05339 | 0.0106 |
 | Typed Decisions test, accuracy | 0.742 | 0.732 |
 | Typed Decisions test, KL from gold (lower is better) | 0.325 | 0.522 |
@@ -43,13 +43,17 @@ training rows; each model's per-type temperatures are fitted on the 1,886 calibr
 The public benchmarks are each scored with the benchmark's own scorer and are not in the training data. Typed
 Decisions is the one slowdown: the fine-tune scores below the base model there, in accuracy and in KL.
 
+The eval command run again in the public Halo image (halo:hopper-1.3.0, one H200, no token) gives 84.17, micro
+accuracy 88.269 and ECE 0.0091 for the fine-tune: 50 of the 6,726 test rows sit on a near-tie in the bf16 logits and
+flip between that image and ours. Each fine-tuned figure above is the less favourable of the two runs.
+
 ## How to reproduce
 
 ```bash
 cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-31b-gemma4.yaml --model kroonen-ai/kai-decider-31b-gemma4 --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json
 ```
 
-One GPU; 10 minutes on an H200, after the model download. Without `--model` it scores the base model. Training, from the root of the checkout
+One GPU; 11 minutes on an H200 in the Halo image, the model download included. Without `--model` it scores the base model. Training, from the root of the checkout
 (8 GPUs; we ran the same launch on 8 B200s on Modal):
 
 ```bash
