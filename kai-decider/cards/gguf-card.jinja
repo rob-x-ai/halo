@@ -62,4 +62,4 @@ As in [{{ repo }}](https://huggingface.co/{{ repo }}).
 
 This model is a Derivative of Muse Spark Open under its license, which ships here as `LICENSE-MUSE-SPARK-OPEN.md` with
 its Usage Policy: use of the model must follow that policy. The base model, {{ base }}, is released under Apache-2.0
-(`LICENSE`) with its own `USAGE_POLICY.md`, both included.
+(`LICENSE`){% if usage_policy %} with its own `USAGE_POLICY.md`, both included{% else %}, included{% endif %}.

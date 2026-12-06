@@ -31,10 +31,17 @@ revision `{{ revision[:7] }}`, fine-tuned with LoRA through [Halo](https://githu
 transformers 5.26 or later reads this repo's `decision.json` and `decision_template.jinja`:
 
 ```python
-from transformers import pipeline
+{% if load_model_first %}import torch
+from transformers import {{ auto_class }}, pipeline
+
+# transformers maps this model type to a decision head the checkpoint does not ship: pipeline("decision",
+# model="{{ repo }}") would build an untrained one. Load the model first and hand it over.
+model = {{ auto_class }}.from_pretrained("{{ repo }}", dtype=torch.bfloat16, device_map="auto")
+decide = pipeline("decision", model=model, tokenizer="{{ repo }}")
+{% else %}from transformers import pipeline
 
 decide = pipeline("decision", model="{{ repo }}", dtype="bfloat16", device_map="auto")
-decide({
+{% endif %}decide({
     "state": {"invoice": {"vendor": "Acme", "total": 1250.0, "paid": False, "due": "2026-11-30"}},
     "questions": {
         "status": {"type": "choice", "instructions": "What is the invoice status?",
@@ -98,4 +105,4 @@ rescored.
 
 This model is a Derivative of Muse Spark Open under its license, which ships here as `LICENSE-MUSE-SPARK-OPEN.md` with
 its Usage Policy: use of the model must follow that policy. The base model, {{ base }}, is released under Apache-2.0
-(`LICENSE`) with its own `USAGE_POLICY.md`, both included.
+(`LICENSE`){% if usage_policy %} with its own `USAGE_POLICY.md`, both included{% else %}, included{% endif %}.

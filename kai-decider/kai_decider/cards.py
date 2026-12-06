@@ -112,7 +112,8 @@ def model_card(data: Path, print_path: Path, config: Path, release: Path) -> str
                    base=pc.hub_id, revision=pc.revision, temperatures=_temperatures(release), train_rows=train_rows,
                    families=families, test_rows=split["test"]["rows"], calib_rows=split["calib"]["rows"],
                    cfg=yaml.safe_load(config.read_text()), gpus=raw["halo"]["gpus"],
-                   gpu_type=raw["halo"]["gpu_type"])
+                   gpu_type=raw["halo"]["gpu_type"], load_model_first=pc.load_model_first, auto_class=pc.auto_class,
+                   usage_policy="USAGE_POLICY.md" in pc.notices)
 
 
 def dataset_card(data: Path, print_path: Path) -> str:
@@ -137,7 +138,7 @@ def gguf_card(data: Path, print_path: Path, release: Path, model_release: Path) 
     return _render("gguf-card.jinja", d=disclosures(data), name=pc.name, repo=raw["output"]["hf_repo"],
                    gguf_repo=raw["output"]["hf_gguf_repo"],
                    base=pc.hub_id, temperatures=_temperatures(model_release), files=files, ollama=OLLAMA,
-                   llama_cpp=LLAMA_CPP)
+                   llama_cpp=LLAMA_CPP, usage_policy="USAGE_POLICY.md" in pc.notices)
 
 
 def main() -> None:

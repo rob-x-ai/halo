@@ -7,7 +7,12 @@ base:
   revision: 842da3794eaa0b77d5f08bae87a17459d91ff475
   # transformers maps gemma4's causal LM to the composite itself: it loads whole, text rows never reach the towers
   auto_class: AutoModelForImageTextToText
+  # transformers 5.26 maps gemma4 to JevForDecision, a decision head this checkpoint does not ship, so
+  # pipeline("decision", model=<repo>) builds an untrained one: load the model with auto_class and hand it over
+  load_model_first: true
   dtype: bfloat16
+  # the hub repo ships no LICENSE or USAGE_POLICY.md (its card: apache-2.0): a release ships the Apache-2.0 text
+  notices: []
 
 chat:
   # Eval renders with the tokenizer's own (hub) template, thinking off (its default): the generation prompt ends on

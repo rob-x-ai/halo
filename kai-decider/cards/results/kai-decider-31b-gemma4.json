@@ -1,0 +1,62 @@
+{
+ "_about": "Generated from the saved eval results of gemma4-s0 (held-out: v1-gemma4-s0.json; System One: so-<bench>-gemma4-s0.json, rescored with each benchmark's own scorer in rescored/gemma4-s0.json). Places are where each score falls in the benchmark's published table, read on the date below.",
+ "boards_read": "2026-12-06",
+ "held_out": {
+  "rows": 6726,
+  "decision_score": 84.01,
+  "micro_accuracy": 88.4,
+  "ece": 0.0106
+ },
+ "public": [
+  {
+   "name": "Typed Decisions",
+   "link": "https://huggingface.co/datasets/LocalLLaMA/typed-decisions",
+   "set": "test, zero-shot",
+   "items": "2,000 decisions",
+   "score": "accuracy 0.732",
+   "more": "KL 0.522 · Brier 0.155 · ECE 0.063",
+   "place": "18 of 48",
+   "predictions": "eval/typed-decisions/predictions.jsonl"
+  },
+  {
+   "name": "OpenDecisions",
+   "link": "https://huggingface.co/datasets/jgeuter/OpenDecisions",
+   "set": "1.0.1",
+   "items": "2,352",
+   "score": "Capability 82.5",
+   "more": "Intelligence 77.0 · Calibration 88.1 · TVD 0.216",
+   "place": "7 of 26",
+   "predictions": "eval/opendecisions/predictions.jsonl"
+  },
+  {
+   "name": "DecisionPivot",
+   "link": "https://huggingface.co/datasets/startlux-models/DecisionPivot",
+   "set": "v1.1, core track",
+   "items": "7,800",
+   "score": "pair accuracy 47.2",
+   "more": "accuracy 72.5 · level-3 pair 29.1 · auto at 5% 37.1 · calibration error 8.7",
+   "place": "8 of 28",
+   "predictions": "eval/decisionpivot/"
+  },
+  {
+   "name": "JevBench",
+   "link": "https://github.com/fstandhartinger/jevbench",
+   "set": "public tiers",
+   "items": "231",
+   "score": "accuracy 89.2%",
+   "more": "KL 0.281 · Brier 0.147 · ECE 0.039",
+   "place": "none: its board ranks a sealed test set",
+   "predictions": null
+  },
+  {
+   "name": "BEV",
+   "link": "https://huggingface.co/datasets/avbiswas/bev-decision",
+   "set": "sample",
+   "items": "4,000",
+   "score": "accuracy 76.3%",
+   "more": "KL 0.589 · Brier 0.321 · ECE 0.043",
+   "place": "no public board",
+   "predictions": null
+  }
+ ]
+}

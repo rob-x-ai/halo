@@ -11,8 +11,8 @@ them to private repos.
         --export ../../data/export/v1-glimmer --synth ../../data/synth [--upload]
 
 The safetensors release is the merged print with the decision files the GGUF build wrote (decision.json with the fitted
-temperatures, decision_template.jinja); the GGUF release is the quantized files. Both carry the base model's LICENSE and
-USAGE_POLICY.md, the Muse Spark Open license, and their card. The dataset release is the build's splits and records,
+temperatures, decision_template.jinja); the GGUF release is the quantized files. Both carry the base model's notices (its LICENSE and
+USAGE_POLICY.md, or the Apache-2.0 text where its hub repo ships none), the Muse Spark Open license, and their card. The dataset release is the build's splits and records,
 the print's training export, the teacher-written rows the build read, the Muse Spark Open license and its card.
 Uploads go only to private repos.
 """
@@ -33,7 +33,6 @@ from .prints import load_print
 
 LICENSES = Path(__file__).resolve().parent.parent / "licenses"
 MUSE_LICENSE = "LICENSE-MUSE-SPARK-OPEN.md"
-BASE_NOTICES = ("LICENSE", "USAGE_POLICY.md")
 DECISION_FILES = ("decision.json", "decision_template.jinja")
 GGUF_QUANTS = ("Q8_0", "Q4_K_M")
 # written beside the merged print by the eval runner or the GGUF build, not part of a release
@@ -43,17 +42,21 @@ DATA_RECORDS = ("lock.json", "stats.json", "shared-sources.json", "qa.json")
 
 
 def _notices(pc, folder: Path) -> None:
-    for f in BASE_NOTICES:
+    """The base model's notice files, or, for a base whose hub repo ships no LICENSE (Gemma 4: apache-2.0 on its card),
+    the Apache-2.0 text; and the Muse Spark Open license."""
+    for f in pc.notices:
         shutil.copyfile(hf_hub_download(pc.hub_id, f, revision=pc.revision), folder / f)
+    if "LICENSE" not in pc.notices:
+        shutil.copyfile(LICENSES / "apache-2.0.txt", folder / "LICENSE")
     shutil.copyfile(LICENSES / "muse-spark-open-license.txt", folder / MUSE_LICENSE)
 
 
-def _verify_model(folder: Path) -> None:
+def _verify_model(pc, folder: Path) -> None:
     """Raises unless the folder is a whole safetensors release: every shard the index names, config, tokenizer,
     decision files, notices and card."""
     index = json.loads((folder / "model.safetensors.index.json").read_text())
     need = set(index["weight_map"].values()) | {"config.json", "tokenizer.json", "tokenizer_config.json",
-                                                *DECISION_FILES, *BASE_NOTICES, MUSE_LICENSE, "README.md"}
+                                                *DECISION_FILES, "LICENSE", *pc.notices, MUSE_LICENSE, "README.md"}
     missing = sorted(f for f in need if not (folder / f).is_file())
     if missing:
         raise SystemExit(f"{folder}: missing {missing}")
@@ -76,7 +79,7 @@ def assemble_model(print_path: Path, data: Path, config: Path, root: Path) -> Pa
     _clean(model, NOT_RELEASED)
     _notices(pc, model)
     (model / "README.md").write_text(model_card(data, print_path, config, model))
-    _verify_model(model)
+    _verify_model(pc, model)
     return model
 
 
