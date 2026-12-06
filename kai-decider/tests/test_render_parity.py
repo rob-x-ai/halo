@@ -11,6 +11,7 @@ from __future__ import annotations
 import random
 from pathlib import Path
 
+import pytest
 from transformers import AutoTokenizer
 
 from kai_decider.data.common import read_rows
@@ -20,13 +21,14 @@ from kai_decider.render import answer_labels, render_messages, render_user
 from kai_decider.schema import Row
 
 ROOT = Path(__file__).resolve().parent.parent
-PRINT = ROOT / "prints" / "kai-decider-30b-glimmer.yaml"
+PRINTS = sorted(p for p in (ROOT / "prints").glob("*.yaml") if not p.name.startswith("._"))
 HALO = ROOT.parent
 DATA = ROOT.parents[1] / "data"
 
 
-def test_training_text_is_serving_prompt_plus_letter():
-    pc = load_print(PRINT)
+@pytest.mark.parametrize("print_path", PRINTS, ids=lambda p: p.stem)
+def test_training_text_is_serving_prompt_plus_letter(print_path):
+    pc = load_print(print_path)
     tok = AutoTokenizer.from_pretrained(pc.hub_id, revision=pc.revision)
     halo_template = (HALO / pc.halo["chat_template"]).read_text()
     cols = pc.halo.get("row_columns", {}) or {}

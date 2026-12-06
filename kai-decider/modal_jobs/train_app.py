@@ -47,6 +47,7 @@ image = (
         "TMPDIR": "/mnt/kai/tmp",
         "HALO_DATA_ROOT": "/mnt/kai",
         "HALO_IN_CONTAINER": "1",
+        "KAI_TRAIN_CONFIG": CONFIG,  # the container reads CONFIG again on import: it must see the launcher's choice
     })
 )
 for sub in ("halo", "scripts", "jinja-templates", "examples", "launcher-configs"):
@@ -127,6 +128,19 @@ def merge_one(run: str, checkpoint: str = "") -> str:
     return out
 
 
+@app.function(image=image, cpu=8, memory=32768, volumes={"/mnt/kai": vol}, timeout=3 * 3600,
+              secrets=[modal.Secret.from_local_environ(["HF_TOKEN"])] if "HF_TOKEN" in os.environ else [])  # push: launch with HF_TOKEN
+def push_one(run: str, repo: str) -> str:
+    """Uploads the merged print to a private Hub model repo, for evals and the release to read."""
+    from huggingface_hub import HfApi
+
+    vol.reload()
+    api = HfApi()
+    api.create_repo(repo, private=True, exist_ok=True)
+    api.upload_folder(repo_id=repo, folder_path=f"/mnt/kai/merged/{run}", commit_message=f"merged {run}")
+    return repo
+
+
 @app.local_entrypoint()
 def smoke(run: str = "smoke", steps: int = 20) -> None:
     raise SystemExit(smoke_one.remote(run, steps))
@@ -135,3 +149,8 @@ def smoke(run: str = "smoke", steps: int = 20) -> None:
 @app.local_entrypoint()
 def merge(run: str, checkpoint: str = "") -> None:
     print(merge_one.remote(run, checkpoint))
+
+
+@app.local_entrypoint()
+def push(run: str, repo: str) -> None:
+    print(push_one.remote(run, repo))

@@ -1,0 +1,31 @@
+# KAI Decider print: Gemma 4 31B (dense). The only file that is specific to this base model.
+name: kai-decider-31b-gemma4
+track: ft-gemma
+
+base:
+  hub_id: google/gemma-4-31B-it
+  revision: 842da3794eaa0b77d5f08bae87a17459d91ff475
+  # transformers maps gemma4's causal LM to the composite itself: it loads whole, text rows never reach the towers
+  auto_class: AutoModelForImageTextToText
+  dtype: bfloat16
+
+chat:
+  # Eval renders with the tokenizer's own (hub) template, thinking off (its default): the generation prompt ends on
+  # an empty thought channel. Training renders with configs/halo/gemma4-decision.jinja, the hub template whose model
+  # turn opens with that same channel (tests/test_render_parity.py holds them together).
+  eval_template_kwargs: {}
+  answer_prefill: ""
+
+halo:
+  base_recipe: examples/sft/gemma4/gemma4-26b-a4b-ultrachat-ep.yaml
+  chat_template: kai-decider/configs/halo/gemma4-decision.jinja
+  assistant_message_template: "<|turn>model\n"
+  row_columns: {}
+  lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+  gpus: 8
+  gpu_type: B200
+
+output:
+  hf_repo: kroonen-ai/kai-decider-31b-gemma4
+  hf_gguf_repo: kroonen-ai/kai-decider-31b-gemma4-GGUF
+  hf_dataset: kroonen-ai/kai-decider-data   # the dataset every print trains on

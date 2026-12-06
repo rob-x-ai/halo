@@ -1,0 +1,69 @@
+# KAI Decider, Gemma 4 print: answer-only SFT with LoRA on Gemma 4 31B, the Glimmer print's recipe.
+# Model knobs from Halo's examples/sft/gemma4/gemma4-26b-a4b-ultrachat-ep.yaml; changes from the Glimmer print are
+# marked "kai:". Launch (inside the Halo image, from the root of the Halo checkout, 8 GPUs, FSDP2):
+#   PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True torchrun --nproc_per_node=8 scripts/training/sft.py <this config>
+
+# --- Model ---
+model_name_or_path: google/gemma-4-31B-it
+model_revision: 842da3794eaa0b77d5f08bae87a17459d91ff475
+attn_implementation: sdpa             # kai: the only viable backend at global_head_dim 512 (model page, Configs)
+use_liger_kernel: false
+
+# --- Dataset ---
+dataset:
+- /data/export/train.jsonl            # kai_decider.data.export of the locked train split for this print
+conversation_field: messages
+test_size: 0.01
+
+# --- Answer-only loss ---
+train_on_completions_only: true
+train_on_last_assistant_only: true    # the one answer turn ("<|channel>thought\n<channel|>X<turn|>")
+assistant_message_template: "<|turn>model\n"   # kai
+pad_token: <pad>                      # kai: from the Gemma 4 recipe
+
+# --- LoRA ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.0
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'   # kai
+
+# --- Training ---
+per_device_train_batch_size: 1        # one packed 8k sequence per GPU
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 1        # 8 GPUs x 8,192 tokens per optimizer step
+num_train_epochs: 1.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 0.05                    # a float below 1 is a ratio of total steps
+max_grad_norm: 1.0
+weight_decay: 0.0
+seed: 0
+
+# --- Sequence Length & Packing ---
+max_length: 8192
+packing: true                         # kai: Gemma 4 isolates packed documents by position_ids (model page, Configs)
+
+# --- Output ---
+output_dir: /checkpoints/kai-decider-31b-gemma4
+eval_strategy: steps
+eval_steps: 100
+save_strategy: steps
+save_steps: 200
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 4
+
+# --- Tokens & chat template ---
+chat_template: /kai/configs/halo/gemma4-decision.jinja   # kai: the hub template with the empty thought channel
+force_chat_template: true
