@@ -20,6 +20,7 @@ chat:
   # turn opens with that same channel (tests/test_render_parity.py holds them together).
   eval_template_kwargs: {}
   answer_prefill: ""
+  turn_end: "<turn|>"
 
 halo:
   base_recipe: examples/sft/gemma4/gemma4-26b-a4b-ultrachat-ep.yaml

@@ -16,6 +16,7 @@ chat:
   # Glimmer has no reasoning-off level; low plus a direct `to=user` answer segment keeps it from reasoning first.
   # The answer letter follows this prefill, after the generation prompt.
   answer_prefill: " to=user<|message|>"
+  turn_end: "<|eot|>"
 
 halo:
   base_recipe: examples/sft/muse_glimmer/muse-glimmer-30b-ultrachat-lora.yaml

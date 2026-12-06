@@ -25,11 +25,11 @@ from ..schema import LETTERS
 MMLU_N = 1000
 
 
-def _answer_text(raw: str) -> tuple[str, bool]:
-    """The user-facing answer of one generated turn, and whether the turn ended (<|eot|>) inside the budget."""
-    ended = "<|eot|>" in raw
-    body = raw.split("<|eot|>")[0]
-    for marker in ("to=user<|message|>", "<|message|>"):
+def _answer_text(raw: str, turn_end: str) -> tuple[str, bool]:
+    """The user-facing answer of one generated turn, and whether the turn ended (`turn_end`) inside the budget."""
+    ended = turn_end in raw
+    body = raw.split(turn_end)[0]
+    for marker in ("to=user<|message|>", "<|message|>", "<channel|>"):  # after Muse's analysis, Gemma's thought
         if marker in body:
             body = body.rsplit(marker, 1)[1]
             break
@@ -49,7 +49,10 @@ class Generator:
             model_id, dtype=getattr(torch, pc.dtype), device_map=device)
         self.model.eval()
         self.pad = self.tok.pad_token_id if self.tok.pad_token_id is not None else 0
-        self.stop = [i for i in (self.tok.convert_tokens_to_ids("<|eot|>"), self.tok.eos_token_id) if i is not None]
+        end = self.tok.convert_tokens_to_ids(pc.turn_end)
+        if end is None or end == self.tok.unk_token_id:
+            raise ValueError(f"the tokenizer of {model_id} has no {pc.turn_end!r} token (the print's chat.turn_end)")
+        self.stop = [i for i in (end, self.tok.eos_token_id) if i is not None]
 
     def prompt_ids(self, messages: list[dict]) -> list[int]:
         text = self.tok.apply_chat_template(messages, add_generation_prompt=True, tokenize=False,
@@ -106,7 +109,7 @@ def ifeval(g: Generator, max_new_tokens: int, batch: int, limit: int | None) -> 
     agg: dict[str, list] = {k: [] for k in (*keys, "inst_level_strict_acc", "inst_level_loose_acc")}
     rows, unended, letters = [], 0, 0
     for d, r in zip(docs, raw):
-        ans, ended = _answer_text(r)
+        ans, ended = _answer_text(r, g.p.turn_end)
         unended += not ended
         letters += len(ans) <= 2 and ans[:1] in LETTERS
         res = process_results(d, [ans])
