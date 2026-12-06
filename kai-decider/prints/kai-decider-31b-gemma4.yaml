@@ -32,5 +32,5 @@ halo:
 
 output:
   hf_repo: kroonen-ai/kai-decider-31b-gemma4
-  hf_gguf_repo: kroonen-ai/kai-decider-31b-gemma4-GGUF
+  hf_gguf_repo: rob-x-ai/kai-decider-31b-gemma4-GGUF   # beside the Glimmer GGUF
   hf_dataset: kroonen-ai/kai-decider-data   # the dataset every print trains on
