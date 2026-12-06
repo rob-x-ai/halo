@@ -49,8 +49,12 @@ Decisions KL is the one slowdown.
 cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-30b-glimmer.yaml --model kroonen-ai/kai-decider-30b-glimmer --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json
 ```
 
-One GPU, measured on an H200; the run was not timed. Without `--model` it scores the base model. Training:
-`finetune.command` in the manifest (8 B200 GPUs on Modal).
+One GPU, measured on an H200; the run was not timed. Without `--model` it scores the base model. Training, from the checkout's root on
+the Halo image (8 GPUs; we ran it on 8 B200s on Modal):
+
+```bash
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True torchrun --nproc_per_node=8 scripts/training/sft.py kai-decider/configs/halo/sft-kai-decider-30b-glimmer.yaml
+```
 
 ## What it builds on
 
