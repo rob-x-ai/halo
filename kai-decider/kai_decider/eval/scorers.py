@@ -30,8 +30,7 @@ class HFCausalScorer:
         self.p = print_cfg
         self.tok = transformers.AutoTokenizer.from_pretrained(model_id, revision=revision)
         cls = getattr(transformers, print_cfg.auto_class)
-        self.model = cls.from_pretrained(model_id, revision=revision, dtype=getattr(torch, print_cfg.dtype),
-                                         device_map=device)
+        self.model = cls.from_pretrained(model_id, revision=revision, device_map=device, **print_cfg.load_kwargs())
         self.model.eval()
         self.device = device
         self.budget = max_tokens_per_batch

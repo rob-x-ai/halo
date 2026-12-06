@@ -19,6 +19,7 @@ class Print:
     revision: str | None
     auto_class: str
     dtype: str
+    attn_implementation: str | None  # from_pretrained's, when the print names one (else transformers' default)
     eval_template_kwargs: dict[str, Any]
     answer_prefill: str
     turn_end: str  # the token that closes a model turn: generation stops there
@@ -30,6 +31,23 @@ class Print:
     load_model_first: bool = False
     # the base model's notice files its releases copy from the hub repo
     notices: tuple[str, ...] = ("LICENSE", "USAGE_POLICY.md")
+
+    def load_kwargs(self) -> dict[str, Any]:
+        """from_pretrained's dtype and attention implementation for this print. Inkling 2's transformers modeling runs
+        eager attention only, a [rows, heads, length, length] score and bias plane per layer (42 GiB at 24k tokens);
+        `inkling2_relative_flex` is Halo's kernel for it, the one its training runs, and needs Halo on the path."""
+        import torch
+
+        kw: dict[str, Any] = {"dtype": getattr(torch, self.dtype)}
+        if self.attn_implementation == "inkling2_relative_flex":
+            from halo.models.attention.inkling2_relative_flex import register_inkling2_relative_flex
+            from halo.models.families.inkling2 import apply_inkling2_patches
+
+            apply_inkling2_patches()
+            kw["attn_implementation"] = register_inkling2_relative_flex()
+        elif self.attn_implementation:
+            kw["attn_implementation"] = self.attn_implementation
+        return kw
 
 
 def load_print(path: str | Path) -> Print:
@@ -45,6 +63,7 @@ def load_print(path: str | Path) -> Print:
         revision=base.get("revision"),
         auto_class=base.get("auto_class", "AutoModelForCausalLM"),
         dtype=base.get("dtype", "bfloat16"),
+        attn_implementation=base.get("attn_implementation"),
         eval_template_kwargs=chat.get("eval_template_kwargs", {}) or {},
         answer_prefill=chat.get("answer_prefill", "") or "",
         turn_end=chat.get("turn_end", "<|eot|>"),
