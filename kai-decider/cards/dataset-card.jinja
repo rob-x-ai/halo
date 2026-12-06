@@ -12,6 +12,95 @@ tags:
 - halo
 size_categories:
 - 100K<n<1M
+dataset_info:
+- config_name: default
+  features:
+  - name: id
+    dtype: string
+  - name: family
+    dtype: string
+  - name: subtask
+    dtype: string
+  - name: state
+    dtype: string
+  - name: question
+    dtype: string
+  - name: options
+    sequence: string
+  - name: answer
+    dtype: int64
+  - name: group
+    dtype: string
+  - name: source
+    dtype: string
+  - name: license
+    dtype: string
+  - name: label_method
+    dtype: string
+  - name: pair_id
+    dtype: string
+  - name: ordinal
+    dtype: bool
+  - name: keyed
+    dtype: bool
+  - name: label_dist
+    sequence: float64
+  - name: meta
+    struct:
+    - name: tools
+      sequence: string
+    - name: gold_tool
+      dtype: string
+    - name: dedup_text
+      dtype: string
+    - name: bare
+      dtype: bool
+    - name: case
+      dtype: string
+    - name: categories
+      sequence: string
+    - name: clarity
+      dtype: string
+    - name: domain
+      dtype: string
+    - name: force_split
+      dtype: string
+    - name: hate_score
+      dtype: float64
+    - name: intent
+      dtype: string
+    - name: language
+      dtype: string
+    - name: layout
+      dtype: string
+    - name: route_kind
+      dtype: string
+    - name: rule
+      dtype: string
+    - name: setting
+      dtype: string
+    - name: style
+      dtype: string
+    - name: train_only
+      dtype: bool
+    - name: ts_source
+      dtype: string
+    - name: unseen_domain
+      dtype: bool
+    - name: unseen_intent
+      dtype: bool
+    - name: unseen_rule
+      dtype: bool
+    - name: unseen_tool
+      dtype: bool
+    - name: unseen_workflow
+      dtype: bool
+    - name: variant
+      dtype: string
+    - name: viewpoint
+      dtype: string
+    - name: workflow
+      dtype: string
 configs:
 - config_name: default
   data_files:
