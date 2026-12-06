@@ -11,24 +11,46 @@ update this file in the same commit as the manifest, and state no number here th
 - Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
 - Best-use tracks: modal, baseten, white-circle
 - Team lead: @rob-x-ai
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Branch of the public fork that holds the final code: work
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+Muse Glimmer 30B, fine-tuned with Halo's SFT trainer (LoRA, loss on the answer turn only) into a decision model,
+`kroonen-ai/kai-decider-30b-glimmer`. It reads a state (text or JSON) and typed questions (`choice`, `noul`, `score`) and
+returns a calibrated probability for every option, from the next-token distribution over the option labels; it writes
+no text. The data (`kroonen-ai/kai-decider-data`), recipe and eval are shared by every base model; this one is a YAML
+file (`kai-decider/prints/kai-decider-30b-glimmer.yaml`) plus its Halo config. Every label comes from gold data or
+construction; the teacher (Muse Spark Open on Baseten) only writes and filters scenario text.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+Decision score on the held-out test set: 72.94 for the base model (meta-models/Muse-Glimmer-30B), 84.13 fine-tuned,
+in points from 0 to 100; seed 0, one run each, bf16 on one H200. The 6,726 test rows are split by group from the
+training rows; the fine-tune's per-type temperatures are fitted on the 1,886 calibration rows, and the base runs at
+temperature 1.0, which changes no accuracy.
+
+| Point | Base | Fine-tuned |
+|---|---|---|
+| Held-out micro accuracy, % | 77.70 | 88.37 |
+| Held-out ECE (lower is better; base at temperature 1.0) | 0.03688 | 0.00819 |
+| Typed Decisions test, accuracy | 0.678 | 0.711 |
+| Typed Decisions test, KL from gold (lower is better; base at temperature 1.0) | 0.3484 | 0.3792 |
+| OpenDecisions 1.0.1, Capability | 70.10 | 73.90 |
+| DecisionPivot v1.1 core, pair accuracy | 3.7 | 25.0 |
+| JevBench public tiers (231 items), accuracy % | 80.09 | 86.14 |
+| BEV sample (4,000 items), accuracy % | 61.08 | 71.75 |
+
+The public benchmarks are each scored with the benchmark's own scorer and are not in the training data. Typed
+Decisions KL is the one slowdown.
 
 ## How to reproduce
 
 ```bash
-# the one command from run.command in submission.yaml
+cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-30b-glimmer.yaml --model kroonen-ai/kai-decider-30b-glimmer --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+One GPU, measured on an H200; the run was not timed. Without `--model` it scores the base model. Training:
+`finetune.command` in the manifest (8 B200 GPUs on Modal).
 
 ## What it builds on
 
@@ -36,7 +58,9 @@ count, model, sequence length, batch size, seed, repeats. Then one line per meas
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+The held-out set is in-distribution for the fine-tuned model. On Typed Decisions the fine-tune's KL from the gold
+distributions is above the base model's (0.3792 against 0.3484), while its accuracy is higher. On the five public
+benchmarks it is behind the strongest published decision models of its size.
 
 ## Acknowledgment
 
