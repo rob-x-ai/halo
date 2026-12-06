@@ -75,7 +75,22 @@ attention and MLP projections, {{ cfg.num_train_epochs | int }} epoch at learnin
 ({{ cfg.lr_scheduler_type }}), packed {{ "{:,}".format(cfg.max_length) }}-token sequences, gradient clipping at
 {{ cfg.max_grad_norm }}, on {{ gpus }} {{ gpu_type }} GPUs; the adapter is merged into the base weights.
 
-## Benchmark exposure
+{% if results %}## Results
+
+On the held-out test set ({{ "{:,}".format(results.held_out.rows) }} rows), the decision score is {{ results.held_out.decision_score }}, micro
+accuracy {{ results.held_out.micro_accuracy }}% and the calibration error (ECE) {{ results.held_out.ece }}. That set is in-distribution for this model.
+
+The public decision benchmarks below were each scored with the benchmark's own scorer, from one request per case with
+the calibrated temperatures. The place is where the score falls in the benchmark's published table on {{ results.boards_read }}.
+
+| Benchmark | Items | Score | Other metrics | Place |
+|---|---:|---|---|---|
+{% for b in results.public %}| [{{ b.name }}]({{ b.link }}) ({{ b.set }}) | {{ b["items"] }} | {{ b.score }} | {{ b.more }} | {{ b.place }} |
+{% endfor %}
+The per-item probabilities behind the first three rows are in this repo, under `eval/`, so those scores can be
+rescored.
+
+{% endif %}## Benchmark exposure
 
 {{ d.benchmark_exposure }}
 

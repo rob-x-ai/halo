@@ -105,7 +105,9 @@ def model_card(data: Path, print_path: Path, config: Path, release: Path) -> str
     train_rows, families = _families(data)
     split = json.loads((data / "lock.json").read_text())["files"]
     raw = yaml.safe_load(Path(print_path).read_text())
+    results = CARDS / "results" / f"{pc.name}.json"  # written from the print's saved eval results, when it has them
     return _render("model-card.jinja", d=disclosures(data), name=pc.name, repo=raw["output"]["hf_repo"],
+                   results=json.loads(results.read_text()) if results.exists() else None,
                    dataset=raw["output"]["hf_dataset"], gguf_repo=raw["output"]["hf_gguf_repo"],
                    base=pc.hub_id, revision=pc.revision, temperatures=_temperatures(release), train_rows=train_rows,
                    families=families, test_rows=split["test"]["rows"], calib_rows=split["calib"]["rows"],

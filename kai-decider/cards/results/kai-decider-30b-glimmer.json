@@ -1,0 +1,62 @@
+{
+ "_about": "Generated from the saved eval results of v1-s0 (held-out: v1-v1-s0-s0.json; System One: so-<bench>-v1-s0-s0.json, rescored with each benchmark's own scorer in rescored/v1-s0-s0.json). Places are where each score falls in the benchmark's published table, read on the date below.",
+ "boards_read": "2026-12-06",
+ "held_out": {
+  "rows": 6726,
+  "decision_score": 84.14,
+  "micro_accuracy": 88.4,
+  "ece": 0.0082
+ },
+ "public": [
+  {
+   "name": "Typed Decisions",
+   "link": "https://huggingface.co/datasets/LocalLLaMA/typed-decisions",
+   "set": "test, zero-shot",
+   "items": "2,000 decisions",
+   "score": "accuracy 0.711",
+   "more": "KL 0.379 · Brier 0.140 · ECE 0.040",
+   "place": "26 of 46",
+   "predictions": "eval/typed-decisions/predictions.jsonl"
+  },
+  {
+   "name": "OpenDecisions",
+   "link": "https://huggingface.co/datasets/jgeuter/OpenDecisions",
+   "set": "1.0.1",
+   "items": "2,352",
+   "score": "Capability 73.9",
+   "more": "Intelligence 66.2 · Calibration 81.7 · TVD 0.234",
+   "place": "19 of 26",
+   "predictions": "eval/opendecisions/predictions.jsonl"
+  },
+  {
+   "name": "DecisionPivot",
+   "link": "https://huggingface.co/datasets/startlux-models/DecisionPivot",
+   "set": "v1.1, core track",
+   "items": "7,800",
+   "score": "pair accuracy 25.0",
+   "more": "accuracy 59.2 · level-3 pair 11.6 · auto at 5% 10.5 · calibration error 14.5",
+   "place": "15 of 29",
+   "predictions": "eval/decisionpivot/"
+  },
+  {
+   "name": "JevBench",
+   "link": "https://github.com/fstandhartinger/jevbench",
+   "set": "public tiers",
+   "items": "231",
+   "score": "accuracy 86.1%",
+   "more": "KL 0.362 · Brier 0.202 · ECE 0.043",
+   "place": "none: its board ranks a sealed test set",
+   "predictions": null
+  },
+  {
+   "name": "BEV",
+   "link": "https://huggingface.co/datasets/avbiswas/bev-decision",
+   "set": "sample",
+   "items": "4,000",
+   "score": "accuracy 71.8%",
+   "more": "KL 0.664 · Brier 0.365 · ECE 0.044",
+   "place": "no public board",
+   "predictions": null
+  }
+ ]
+}
