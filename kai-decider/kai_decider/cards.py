@@ -122,12 +122,14 @@ def dataset_card(data: Path, print_path: Path) -> str:
     pc = load_print(print_path)
     train_rows, families = _families(data)
     split = json.loads((data / "lock.json").read_text())["files"]
-    # every released print (one with saved results) trained on this data; the print named first
+    # every print has its export here; the released ones (with saved results) are linked; the print named first
     others = [load_print(p) for p in sorted(PRINTS.glob("*.yaml")) if not p.name.startswith("._")]
+    exports = [pc] + [o for o in others if o.name != pc.name]
     released = [pc] + [o for o in others if o.name != pc.name and (CARDS / "results" / f"{o.name}.json").exists()]
     return _render("dataset-card.jinja", d=disclosures(data), train_rows=train_rows, calib_rows=split["calib"]["rows"],
                    test_rows=split["test"]["rows"], families=families, licenses=_licenses(data), teacher=TEACHER_MODEL,
-                   prints=[{"name": r.name, "repo": r.output["hf_repo"]} for r in released])
+                   prints=[{"name": r.name, "repo": r.output["hf_repo"]} for r in released],
+                   exports=[{"name": e.name} for e in exports])
 
 
 def gguf_card(data: Path, print_path: Path, release: Path, model_release: Path) -> str:
