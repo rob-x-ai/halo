@@ -49,11 +49,11 @@ Decisions is the one slowdown: the fine-tune scores below the base model there, 
 cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-31b-gemma4.yaml --model kroonen-ai/kai-decider-31b-gemma4 --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json
 ```
 
-One GPU; 10 minutes on an H200, after the model download. Without `--model` it scores the base model. Training, from the checkout's root on
-the Halo image (8 GPUs; we ran it on 8 B200s on Modal):
+One GPU; 10 minutes on an H200, after the model download. Without `--model` it scores the base model. Training, from the root of the checkout
+(8 GPUs; we ran the same launch on 8 B200s on Modal):
 
 ```bash
-PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True torchrun --nproc_per_node=8 scripts/training/sft.py kai-decider/configs/halo/sft-kai-decider-31b-gemma4.yaml
+whitehalo launch sft kai-decider/configs/halo/sft-kai-decider-31b-gemma4.yaml -n 8 -- --report_to=none
 ```
 
 ## What it builds on

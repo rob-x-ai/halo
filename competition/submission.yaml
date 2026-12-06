@@ -105,7 +105,7 @@ finetune:
   checkpoint: "kroonen-ai/kai-decider-31b-gemma4"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "kai-decider/configs/halo/sft-kai-decider-31b-gemma4.yaml"            # path of the Halo config you trained with
-  command: "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True torchrun --nproc_per_node=8 scripts/training/sft.py kai-decider/configs/halo/sft-kai-decider-31b-gemma4.yaml"           # the training command you ran. Its seed goes in result.seed.
+  command: "whitehalo launch sft kai-decider/configs/halo/sft-kai-decider-31b-gemma4.yaml -n 8 -- --report_to=none"           # the training command you ran. Its seed goes in result.seed.
   dataset: "kroonen-ai/kai-decider-data"           # where your FULL training dataset is, on HuggingFace
   dataset_code: "kai-decider/kai_decider/data"      # path of the code that generated it
   generated_with: ["baseten: meta-models/muse-spark-open"]    # models that generated the data, each as "<service>: <model>"
@@ -157,7 +157,7 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
 agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "result.baseline is google/gemma-4-31B-it at revision 842da37, scored with the same eval command (no --model), with its own temperatures fitted on the calibration rows. The public benchmark points are each scored with the benchmark's own scorer, base and fine-tune alike. The held-out set is in-distribution for the fine-tuned model. Training ran through kai-decider/modal_jobs/train_app.py on Modal (8x B200), which runs finetune.command from the checkout's root in the Halo image; the config's dataset entry is the print's export in kroonen-ai/kai-decider-data (export-kai-decider-31b-gemma4), the same file it trained on, by SHA-256."           # free form: anything else the judges should know
+notes: "result.baseline is google/gemma-4-31B-it at revision 842da37, scored with the same eval command (no --model), with its own temperatures fitted on the calibration rows. The public benchmark points are each scored with the benchmark's own scorer, base and fine-tune alike. The held-out set is in-distribution for the fine-tuned model. Training ran through kai-decider/modal_jobs/train_app.py on Modal (8x B200), which runs the same sft.py launch from the checkout's root in the Halo image; the config's dataset entry is the print's export in kroonen-ai/kai-decider-data (export-kai-decider-31b-gemma4), the same file it trained on, by SHA-256."           # free form: anything else the judges should know
 limitations: ""     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
