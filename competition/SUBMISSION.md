@@ -25,18 +25,23 @@ and filters scenario text.
 
 ## Result
 
-Decision score on the held-out test set: 84.01 points (0 to 100), seed 0, one run, bf16 on one H200. The 6,726 test
-rows are split by group from the training rows; per-type temperatures are fitted on the 1,886 calibration rows. The
-base model has not been scored with this command yet, so the manifest's baseline is empty.
+Decision score on the held-out test set: 78.89 for the base model (google/gemma-4-31B-it), 84.01 fine-tuned, in
+points from 0 to 100; seed 0, one run each, bf16 on one H200. The 6,726 test rows are split by group from the
+training rows; each model's per-type temperatures are fitted on the 1,886 calibration rows.
 
-- Held-out micro accuracy 88.4%, ECE 0.0106
-- Typed Decisions test, accuracy 0.732
-- OpenDecisions 1.0.1, Capability 82.5
-- DecisionPivot v1.1 core, pair accuracy 47.2
-- JevBench public tiers (231 items), accuracy 89.2%
-- BEV sample (4,000 items), accuracy 76.3%
+| Point | Base | Fine-tuned |
+|---|---|---|
+| Held-out micro accuracy, % | 83.59 | 88.35 |
+| Held-out ECE (lower is better) | 0.05339 | 0.0106 |
+| Typed Decisions test, accuracy | 0.742 | 0.732 |
+| Typed Decisions test, KL from gold (lower is better) | 0.325 | 0.522 |
+| OpenDecisions 1.0.1, Capability | 75.04 | 82.52 |
+| DecisionPivot v1.1 core, pair accuracy | 28.6 | 47.2 |
+| JevBench public tiers (231 items), accuracy % | 86.15 | 89.17 |
+| BEV sample (4,000 items), accuracy % | 73.75 | 76.3 |
 
-The public benchmarks are each scored with the benchmark's own scorer and are not in the training data.
+The public benchmarks are each scored with the benchmark's own scorer and are not in the training data. Typed
+Decisions is the one slowdown: the fine-tune scores below the base model there, in accuracy and in KL.
 
 ## How to reproduce
 
@@ -53,8 +58,9 @@ One GPU; 10 minutes on an H200, after the model download. Without `--model` it s
 
 ## Limits
 
-The held-out set is in-distribution for this model. On the five public benchmarks it is ahead of our ft-meta print
-but behind the strongest published decision models of its size. transformers 5.26 maps the `gemma4` model type to a
+The held-out set is in-distribution for the fine-tuned model. On Typed Decisions the fine-tune is below the base
+model (accuracy 0.732 against 0.742, KL 0.522 against 0.325). On the five public benchmarks it is ahead of our ft-meta
+print but behind the strongest published decision models of its size. transformers 5.26 maps the `gemma4` model type to a
 decision head the checkpoint does not ship, so `pipeline("decision")` needs the model loaded first (the model card
 shows how).
 

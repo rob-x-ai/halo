@@ -70,7 +70,7 @@ run:
 result:
   metric: "decision score on the held-out test set"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "points, 0 to 100"
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
+  baseline: 78.89    # headline number WITHOUT your change (base commit, or the base model)
   value: 84.01       # the same WITH it
   repeats: 1     # how many times you measured each side. At least 3.
   seed: 0
@@ -79,7 +79,7 @@ result:
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: [{label: "held-out micro accuracy, %", baseline: null, value: 88.4}, {label: "held-out ECE", baseline: null, value: 0.0106}, {label: "Typed Decisions test, accuracy", baseline: null, value: 0.732}, {label: "OpenDecisions 1.0.1, Capability", baseline: null, value: 82.5}, {label: "DecisionPivot v1.1 core, pair accuracy", baseline: null, value: 47.2}, {label: "JevBench public tiers (231), accuracy %", baseline: null, value: 89.2}, {label: "BEV sample (4,000), accuracy %", baseline: null, value: 76.3}]        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points: [{label: "held-out micro accuracy, %", baseline: 83.59, value: 88.35}, {label: "held-out ECE (lower is better)", baseline: 0.05339, value: 0.0106}, {label: "Typed Decisions test, accuracy", baseline: 0.742, value: 0.732}, {label: "Typed Decisions test, KL from gold (lower is better)", baseline: 0.325, value: 0.522}, {label: "OpenDecisions 1.0.1, Capability", baseline: 75.04, value: 82.52}, {label: "DecisionPivot v1.1 core, pair accuracy", baseline: 28.6, value: 47.2}, {label: "JevBench public tiers (231), accuracy %", baseline: 86.15, value: 89.17}, {label: "BEV sample (4,000), accuracy %", baseline: 73.75, value: 76.3}]        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -157,7 +157,7 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
 agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "result.baseline is empty: the base model, google/gemma-4-31B-it, has not been scored with the eval command yet. The public benchmark points are each scored with the benchmark's own scorer; the held-out set is in-distribution for this model."           # free form: anything else the judges should know
+notes: "result.baseline is google/gemma-4-31B-it at revision 842da37, scored with the same eval command (no --model), with its own temperatures fitted on the calibration rows. The public benchmark points are each scored with the benchmark's own scorer, base and fine-tune alike. The held-out set is in-distribution for the fine-tuned model."           # free form: anything else the judges should know
 limitations: ""     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
