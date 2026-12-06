@@ -27,14 +27,15 @@ DEFAULT_DATA = "kroonen-ai/kai-decider-data"
 
 
 def load_split(data: str, split: str) -> list[Row]:
+    """The rows of `<split>.jsonl` in a local folder, or of `data/<split>.jsonl` in a dataset repo, read line by line:
+    `datasets` would infer one schema for every split, and a field that is null in the first rows breaks that."""
     p = Path(data)
-    if p.exists():
-        with (p / f"{split}.jsonl").open() as f:
-            return [Row.from_json(json.loads(l)) for l in f if l.strip()]
-    from datasets import load_dataset
+    if not p.exists():
+        from huggingface_hub import hf_hub_download
 
-    ds = load_dataset(data, split=split)
-    return [Row.from_json(dict(r)) for r in ds]
+        p = Path(hf_hub_download(data, f"data/{split}.jsonl", repo_type="dataset")).parent
+    with (p / f"{split}.jsonl").open() as f:
+        return [Row.from_json(json.loads(l)) for l in f if l.strip()]
 
 
 MIN_FIT_ROWS = 30  # fewer calibration rows of a question type than this: it takes the temperature fitted on all
