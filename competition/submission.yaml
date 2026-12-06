@@ -58,7 +58,7 @@ run:
   config: "kai-decider/configs/halo/sft-kai-decider-30b-glimmer.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "H200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  minutes: 8     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -157,7 +157,7 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
 agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "result.baseline is meta-models/Muse-Glimmer-30B at revision 1297fd7, scored by the same eval command without --model, at temperature 1.0 (no fit). The decision score and the accuracies take the argmax and do not depend on the temperature; the base's ECE and KL points do, and are at 1.0. run.minutes is empty: the held-out run was not timed. The public benchmark points are each scored with the benchmark's own scorer, base and fine-tune alike. The held-out set is in-distribution for the fine-tuned model. Training ran through kai-decider/modal_jobs/train_app.py on Modal (8x B200), which runs the same sft.py launch from the checkout's root in the Halo image; the config's dataset entry is the print's export in kroonen-ai/kai-decider-data (export-kai-decider-30b-glimmer), the same file it trained on, by SHA-256."           # free form: anything else the judges should know
+notes: "result.baseline is meta-models/Muse-Glimmer-30B at revision 1297fd7, scored by the same eval command without --model, at temperature 1.0 (no fit). The decision score and the accuracies take the argmax and do not depend on the temperature; the base's ECE and KL points do, and are at 1.0. run.minutes is the eval command run again in the public Halo image (halo:hopper-1.3.0, one H200, no token), the model download included; that run gave the same figures (84.136, micro accuracy 88.373, ECE 0.00818). The public benchmark points are each scored with the benchmark's own scorer, base and fine-tune alike. The held-out set is in-distribution for the fine-tuned model. Training ran through kai-decider/modal_jobs/train_app.py on Modal (8x B200), which runs the same sft.py launch from the checkout's root in the Halo image; the config's dataset entry is the print's export in kroonen-ai/kai-decider-data (export-kai-decider-30b-glimmer), the same file it trained on, by SHA-256."           # free form: anything else the judges should know
 limitations: ""     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
