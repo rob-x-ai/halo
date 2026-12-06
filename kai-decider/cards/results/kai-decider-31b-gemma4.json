@@ -4,8 +4,9 @@
  "held_out": {
   "rows": 6726,
   "decision_score": 84.01,
-  "micro_accuracy": 88.4,
-  "ece": 0.0106
+  "micro_accuracy": 88.2,
+  "ece": 0.0106,
+  "note": "The eval command run again in the public Halo image (halo:hopper-1.3.0, one H200) gives 84.17, 88.27% and 0.0091: 50 of the test rows sit on a near-tie in the bf16 logits and flip between that image and ours, so each figure above is the less favourable of the two runs."
  },
  "public": [
   {
