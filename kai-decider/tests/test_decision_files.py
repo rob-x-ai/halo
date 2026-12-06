@@ -23,7 +23,7 @@ from kai_decider.prints import load_print
 from kai_decider.render import answer_labels, render_user
 from kai_decider.schema import Row
 
-PRINT = Path(__file__).resolve().parent.parent / "prints" / "kai-decider-30b-glimmer.yaml"
+PRINTS = sorted(p for p in (Path(__file__).resolve().parent.parent / "prints").glob("*.yaml") if not p.name.startswith("._"))
 
 HAND_MADE = [
     {"state": "  Ticket 4411: the customer was charged twice.\n\n", "questions": {
@@ -53,9 +53,9 @@ HAND_MADE = [
 ]
 
 
-@pytest.fixture(scope="module")
-def print_and_tok():
-    pc = load_print(PRINT)
+@pytest.fixture(scope="module", params=PRINTS, ids=lambda p: p.stem)
+def print_and_tok(request):
+    pc = load_print(request.param)
     return pc, AutoTokenizer.from_pretrained(pc.hub_id, revision=pc.revision)
 
 

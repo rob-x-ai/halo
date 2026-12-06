@@ -4,6 +4,8 @@ files (transformers' decision pipeline), and GGUFs that llama.cpp's granite-swit
 
     modal run --detach modal_jobs/gguf_app.py::main --model meta-models/Muse-Glimmer-30B --name glimmer-base     # dry run, base
     modal run --detach modal_jobs/gguf_app.py::main --model /mnt/kai/merged/v1 --name kai-decider-30b-glimmer
+    KAI_PRINT=prints/kai-decider-31b-gemma4.yaml modal run --detach modal_jobs/gguf_app.py::main \
+        --model /mnt/kai/merged/gemma4-s0 --name kai-decider-31b-gemma4 --temperatures '<decision_config temperature>'
 
 Steps, with the tools the runtimes ship: decision_files writes decision.json, decision_template.jinja and the
 systemone template beside the weights; llama.cpp's convert_hf_to_gguf.py converts (b12973, the llama.cpp Ollama
@@ -28,7 +30,7 @@ import modal
 REPO = Path(__file__).resolve().parent.parent
 LLAMA_CPP_TAG = "b12973"
 OLLAMA_VERSION = "v0.40.21"
-PRINT = "prints/kai-decider-30b-glimmer.yaml"
+PRINT = os.environ.get("KAI_PRINT", "prints/kai-decider-30b-glimmer.yaml")
 QUANTS = ("Q8_0", "Q4_K_M")
 DI_KIT_REPO, DI_KIT_COMMIT = "apolinario/decision-index", "25c6ec7b6b5f44a216c63c3a700de3a9c6d6699d"
 GPU_LIMIT = int(os.environ.get("KAI_GPU_LIMIT", "10"))  # the Modal workspace's concurrent GPU limit
@@ -41,7 +43,8 @@ results = modal.Volume.from_name("kai-results", create_if_missing=True)
 train_vol = modal.Volume.from_name("kai-train", create_if_missing=True, version=2)
 VOLS = {"/cache/hf": hf_cache, "/gguf": gguf_vol, "/results": results, "/mnt/kai": train_vol}
 ENV = {"HF_HOME": "/cache/hf", "HF_XET_HIGH_PERFORMANCE": "1", "TOKENIZERS_PARALLELISM": "false",
-       "PYTHONPATH": "/root/kai", "OLLAMA_MODELS": "/tmp/ollama-models"}
+       "PYTHONPATH": "/root/kai", "OLLAMA_MODELS": "/tmp/ollama-models",
+       "KAI_PRINT": PRINT}  # the container reads PRINT again on import: it must see the launcher's choice
 
 image = (
     modal.Image.from_registry("nvidia/cuda:12.8.1-devel-ubuntu24.04", add_python="3.12")
