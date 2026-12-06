@@ -21,6 +21,11 @@ configs:
     path: data/calib.jsonl
   - split: test
     path: data/test.jsonl
+{% for pr in prints %}- config_name: export-{{ pr.name }}
+  data_files:
+  - split: train
+    path: export/{{ pr.name }}/train.jsonl
+{% endfor -%}
 ---
 
 # KAI Decider training data
@@ -48,7 +53,7 @@ synthetic rows and filters them for validity, but it does not choose any label.
 | `stats.json` | Rows per subtask and per source in each split |
 | `shared-sources.json` | The datasets the training rows share with public benchmarks, and how each was matched |
 | `qa.json` | The data gate's report (`kai_decider.data.qa`) |
-{% for pr in prints %}| `export/{{ pr.name }}/` | The training split rendered for {{ pr.name }}, the exact file it trained on, with `export.json` |
+{% for pr in prints %}| `export/{{ pr.name }}/` | The training split rendered for {{ pr.name }}, the exact file it trained on, with `export.json`; the config `export-{{ pr.name }}` |
 {% endfor -%}
 | `sources/synth/` | The teacher-written rows before the split, as the build reads them |
 | `LICENSE-MUSE-SPARK-OPEN.md` | The license of the teacher's output |

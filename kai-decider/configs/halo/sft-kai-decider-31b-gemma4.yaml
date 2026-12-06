@@ -11,7 +11,7 @@ use_liger_kernel: false
 
 # --- Dataset ---
 dataset:
-- /data/export/train.jsonl            # kai_decider.data.export of the locked train split for this print
+- kroonen-ai/kai-decider-data:export-kai-decider-31b-gemma4@train   # kai: the print's export (kai_decider.data.export), published in the dataset repo
 conversation_field: messages
 test_size: 0.01
 
@@ -65,5 +65,5 @@ report_to: none
 dataloader_num_workers: 4
 
 # --- Tokens & chat template ---
-chat_template: /kai/configs/halo/gemma4-decision.jinja   # kai: the hub template with the empty thought channel
+chat_template: kai-decider/configs/halo/gemma4-decision.jinja   # kai: the hub template with the empty thought channel
 force_chat_template: true
