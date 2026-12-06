@@ -5,30 +5,47 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## Track
 
-- Track: ft-meta
-- Model: meta-models/Muse-Glimmer-30B
+- Track: ft-gemma
+- Model: google/gemma-4-31B-it
 - Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
 - Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
 - Best-use tracks: modal, baseten, white-circle
 - Team lead: @rob-x-ai
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Branch of the public fork that holds the final code: ft-gemma
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+Gemma 4 31B, fine-tuned with Halo's SFT trainer (LoRA, loss on the answer turn only) into a decision model,
+`kroonen-ai/kai-decider-31b-gemma4`. It reads a state (text or JSON) and typed questions (`choice`, `noul`, `score`) and
+returns a calibrated probability for every option, from the next-token distribution over the option labels; it writes
+no text. It is the second print of one factory: the data (`kroonen-ai/kai-decider-data`), recipe and eval are the ones
+of our ft-meta entry, and the base model is one YAML file (`kai-decider/prints/kai-decider-31b-gemma4.yaml`) plus its
+Halo config. Every label comes from gold data or construction; the teacher (Muse Spark Open on Baseten) only writes
+and filters scenario text.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+Decision score on the held-out test set: 84.01 points (0 to 100), seed 0, one run, bf16 on one H200. The 6,726 test
+rows are split by group from the training rows; per-type temperatures are fitted on the 1,886 calibration rows. The
+base model has not been scored with this command yet, so the manifest's baseline is empty.
+
+- Held-out micro accuracy 88.4%, ECE 0.0106
+- Typed Decisions test, accuracy 0.732
+- OpenDecisions 1.0.1, Capability 82.5
+- DecisionPivot v1.1 core, pair accuracy 47.2
+- JevBench public tiers (231 items), accuracy 89.2%
+- BEV sample (4,000 items), accuracy 76.3%
+
+The public benchmarks are each scored with the benchmark's own scorer and are not in the training data.
 
 ## How to reproduce
 
 ```bash
-# the one command from run.command in submission.yaml
+cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-31b-gemma4.yaml --model kroonen-ai/kai-decider-31b-gemma4 --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+One GPU; 10 minutes on an H200, after the model download. Without `--model` it scores the base model. Training:
+`finetune.command` in the manifest (8 B200 GPUs on Modal).
 
 ## What it builds on
 
@@ -36,7 +53,10 @@ count, model, sequence length, batch size, seed, repeats. Then one line per meas
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+The held-out set is in-distribution for this model. On the five public benchmarks it is ahead of our ft-meta print
+but behind the strongest published decision models of its size. transformers 5.26 maps the `gemma4` model type to a
+decision head the checkpoint does not ship, so `pipeline("decision")` needs the model loaded first (the model card
+shows how).
 
 ## Acknowledgment
 
