@@ -1,9 +1,8 @@
-"""The public-benchmark table: every model's System One results (so-<bench>-<label>-s<seed>.json), as Markdown.
+"""The public-benchmark table: every model's System One results (so-<bench>-<label>.json), as Markdown.
 
-    python -m kai_decider.eval.compare --results ../../results [--models glimmer-base,strands-v2-31b,v1-soup]
+    python -m kai_decider.eval.compare --results ../../results [--models glimmer-base,strands-v2-31b,v1]
 
-One cell per model and benchmark, the mean over the seeds present (with the seed count when more than one), on each
-benchmark's headline metric: Typed Decisions accuracy (KL from gold beside it), OpenDecisions Capability, JevBench
+One cell per model and benchmark, on each benchmark's headline metric: Typed Decisions accuracy (KL from gold beside it), OpenDecisions Capability, JevBench
 public accuracy, DecisionPivot core pair accuracy and reference accuracy, BEV sample accuracy.
 """
 
@@ -15,7 +14,6 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-import numpy as np
 
 COLUMNS = [  # (bench, headline key, column title, scale)
     ("typed-decisions", "accuracy", "Typed Decisions acc", 1.0),
@@ -26,19 +24,19 @@ COLUMNS = [  # (bench, headline key, column title, scale)
     ("decisionpivot", "reference_accuracy", "DecisionPivot reference", 1.0),
     ("bev", "accuracy", "BEV (sample)", 1.0),
 ]
-NAME = re.compile(r"^so-(?P<bench>typed-decisions|opendecisions|jevbench|decisionpivot|bev)-(?P<label>.+)-s(?P<seed>\d+)\.json$")
+NAME = re.compile(r"^so-(?P<bench>typed-decisions|opendecisions|jevbench|decisionpivot|bev)-(?P<label>.+?)(?P<limit>-l\d+)?\.json$")
 
 
 def collect(results: Path) -> dict:
-    cells: dict = defaultdict(lambda: defaultdict(list))
+    cells: dict = defaultdict(dict)
     for p in sorted(results.glob("so-*.json")):
         m = NAME.match(p.name)
-        if not m:
-            continue  # quick-check files (-l<N>) and others
+        if not m or m["limit"]:
+            continue  # quick checks (-l<N>) and other files
         d = json.loads(p.read_text())
         for bench, key, _, _ in COLUMNS:
             if bench == m["bench"] and d["headline"].get(key) is not None:
-                cells[m["label"]][(bench, key)].append(float(d["headline"][key]))
+                cells[m["label"]][(bench, key)] = float(d["headline"][key])
     return cells
 
 
@@ -49,12 +47,12 @@ def table(cells: dict, models: list[str] | None = None) -> str:
     for m in models:
         row = []
         for bench, key, _, scale in COLUMNS:
-            v = cells.get(m, {}).get((bench, key), [])
-            if not v:
+            v = cells.get(m, {}).get((bench, key))
+            if v is None:
                 row.append("–")
                 continue
             fmt = "{:.4f}" if bench == "typed-decisions" else "{:.1f}"
-            row.append(fmt.format(np.mean(v) * scale) + (f" ({len(v)} seeds)" if len(v) > 1 else ""))
+            row.append(fmt.format(v * scale))
         lines.append(f"| {m} | " + " | ".join(row) + " |")
     return "\n".join(lines)
 

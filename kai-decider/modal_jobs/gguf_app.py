@@ -3,8 +3,7 @@ files (transformers' decision pipeline), and GGUFs that llama.cpp's granite-swit
 /v1/systemone.
 
     modal run --detach modal_jobs/gguf_app.py::main --model meta-models/Muse-Glimmer-30B --name glimmer-base     # dry run, base
-    modal run --detach modal_jobs/gguf_app.py::main --model /mnt/kai/v1-soup/merged --name kai-decider-30b-glimmer \
-        --temperatures '{"noul": 1.1, "choice": 1.0, "score": 1.05}'
+    modal run --detach modal_jobs/gguf_app.py::main --model /mnt/kai/merged/v1 --name kai-decider-30b-glimmer
 
 Steps, with the tools the runtimes ship: decision_files writes decision.json, decision_template.jinja and the
 systemone template beside the weights; llama.cpp's convert_hf_to_gguf.py converts (b12973, the llama.cpp Ollama
@@ -256,16 +255,16 @@ def parity(model: str, name: str, quant: str = "Q8_0", limit: int = 40, temperat
 
 @app.function(image=image, gpu="H200", volumes=VOLS, timeout=12 * 3600, cpu=16, memory=262144, ephemeral_disk=524288)
 def bench_ollama(model: str, label: str, benches: str = "typed-decisions,opendecisions,jevbench,decisionpivot,bev",
-                 limit: int = 0, seed: int = 0) -> dict:
+                 limit: int = 0) -> dict:
     """The public System One benchmarks through Ollama's /v1/systemone: `model` is an Ollama library tag (pulled, e.g.
-    clef) or a GGUF in the kai-gguf volume (imported). Results as /results/so-<bench>-<label>-s<seed>.json."""
+    clef) or a GGUF in the kai-gguf volume (imported). Results as /results/so-<bench>-<label>.json."""
     tag = label if model.startswith("/") else model
     show = _ollama(model, tag)
     heads = {}
     for bench in benches.split(","):
-        out = f"/results/so-{bench}-{label}-s{seed}{f'-l{limit}' if limit else ''}.json"
+        out = f"/results/so-{bench}-{label}{f'-l{limit}' if limit else ''}.json"
         cmd = [sys.executable, "-m", "kai_decider.eval.systemone", "--bench", bench, "--print", PRINT, "--model", tag,
-               "--scorer", "http", "--url", "http://127.0.0.1:11434/v1/systemone", "--seed", str(seed), "--out", out]
+               "--scorer", "http", "--url", "http://127.0.0.1:11434/v1/systemone", "--out", out]
         if limit:
             cmd += ["--limit", str(limit)]
         p = subprocess.run(cmd, cwd="/root/kai", capture_output=True, text=True)

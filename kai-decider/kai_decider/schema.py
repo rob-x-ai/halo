@@ -20,6 +20,9 @@ LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 MAX_OPTIONS = 255  # the most options a System One choice takes (llama.cpp's label readers, the Decision Index)
 LABEL_METHODS = ("gold", "programmatic", "constructed")
 QUESTION_TYPES = ("noul", "choice", "score")  # System One's question types
+# The dataset is drawn once: every random choice the build and the training export make (a row's wording, its option
+# order, the draw of a soft label) is keyed by the row's key and DRAW, so a rebuild gives the same bytes.
+DRAW = 0
 
 
 @dataclass
@@ -93,7 +96,7 @@ def permutation(row: Row, seed: int) -> list[int]:
 def sampled_answer(row: Row, seed: int) -> int:
     """The training target: the gold answer, or a draw from label_dist where annotators disagreed.
 
-    Over epochs and seeds the expected cross-entropy of a drawn label equals the soft-label cross-entropy, which
+    In expectation over the draw, a drawn label's cross-entropy equals the soft-label cross-entropy, which
     is how calibration is learned from the data without changing the trainer's loss.
     """
     if row.label_dist is None:

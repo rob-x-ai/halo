@@ -19,7 +19,7 @@ import json
 import re
 from typing import Iterator
 
-from ..schema import Row
+from ..schema import DRAW, Row
 from .common import compact_json, pick, rng_for
 
 SOURCE = "Salesforce/xlam-function-calling-60k"
@@ -178,7 +178,7 @@ def _distractor_call(tools: list[dict], gold_names: set[str], query: str, rng) -
     return {"name": t["name"], "arguments": args}
 
 
-def build(ds, max_items: int | None = None, seed: int = 0) -> Iterator[Row]:
+def build(ds, max_items: int | None = None) -> Iterator[Row]:
     string_pool: list[str] = []
     for r in ds.select(range(min(5000, len(ds)))):
         for c in json.loads(r["answers"]):
@@ -191,7 +191,7 @@ def build(ds, max_items: int | None = None, seed: int = 0) -> Iterator[Row]:
             break
         n += 1
         item = f"xlam-{r['id']}"
-        rng = rng_for(item, seed)
+        rng = rng_for(item, DRAW)
         try:
             tools = json.loads(r["tools"]); answers = json.loads(r["answers"])
         except json.JSONDecodeError:

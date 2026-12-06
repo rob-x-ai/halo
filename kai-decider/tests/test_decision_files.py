@@ -125,7 +125,7 @@ def test_labels_match_llamacpp_granite_switch(print_and_tok):
 
 def test_synth_json_states_reload_to_the_same_text():
     """A typed training state is the record a caller would send: parsed and rendered again, it is the same text."""
-    path = Path(__file__).resolve().parents[3] / "data" / "synth-smoke" / "typed-s0.jsonl"
+    path = Path(__file__).resolve().parents[3] / "data" / "synth-smoke" / "typed.jsonl"
     if not path.exists():
         pytest.skip("no synth sample")
     for line in path.read_text().splitlines():

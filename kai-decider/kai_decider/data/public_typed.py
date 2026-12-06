@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 
 from ..render import typed_options
-from ..schema import MAX_OPTIONS, Row, stable_int
+from ..schema import DRAW, MAX_OPTIONS, Row, stable_int
 from .common import rng_for
 
 REPO, REVISION = "tasksource/tasksource-jev-typed-decisions", "8df2e5c9a33f19a2c2b8febf291c3acb0a91a8a8"
@@ -51,7 +51,7 @@ def _flat(row: Row, rng: random.Random) -> Row:
                                label_dist=[row.label_dist[j] for j in order] if row.label_dist else None)
 
 
-def rows(raw_dir: Path, seed: int = 0, per_source: int = PER_SOURCE) -> list[Row]:
+def rows(raw_dir: Path, per_source: int = PER_SOURCE) -> list[Row]:
     import pandas as pd
 
     files = sorted(p for p in raw_dir.glob("train-*.parquet") if not p.name.startswith("._"))
@@ -59,7 +59,7 @@ def rows(raw_dir: Path, seed: int = 0, per_source: int = PER_SOURCE) -> list[Row
         return []
     cols = ["id", "state", "kind", "options", "target", "question", "source", "variant", "group_id", "license", "license_use"]
     df = pd.concat([pd.read_parquet(f, columns=cols) for f in files], ignore_index=True)
-    df = df[(df.license_use == "commercial") & df.variant.isin(KEEP_VARIANTS)].sample(frac=1.0, random_state=seed)
+    df = df[(df.license_use == "commercial") & df.variant.isin(KEEP_VARIANTS)].sample(frac=1.0, random_state=DRAW)
     wide = df.options.map(lambda o: o is not None and len(o) > 26)
     df = pd.concat([df[~wide].groupby("source", sort=False).head(per_source),
                     df[wide].groupby("source", sort=False).head(WIDE_PER_SOURCE)])
@@ -84,6 +84,6 @@ def rows(raw_dir: Path, seed: int = 0, per_source: int = PER_SOURCE) -> list[Row
                   label_dist=dist if max(dist) < 0.999 else None,
                   meta={"ts_source": r.source, "variant": r.variant, "dedup_text": f"{r.question}\n{r.state}"})
         if r.kind != "score" and stable_int("flat", r.id) % 100 < FLAT_PERCENT:
-            row = _flat(row, rng_for("flat", r.id, seed))
+            row = _flat(row, rng_for("flat", r.id, DRAW))
         out.append(row)
     return out

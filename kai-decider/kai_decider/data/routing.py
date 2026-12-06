@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Iterator
 
-from ..schema import Row, stable_int
+from ..schema import DRAW, Row, stable_int
 from .common import pick, rng_for
 
 ESCALATE_OPTIONS = [
@@ -114,7 +114,7 @@ def _teams(rng, clusters: dict[str, list[str]]) -> dict[str, str]:
 
 
 def _build(ds, label_names: list[str], clusters: dict[str, list[str]], split_name: str, source: str, license_: str,
-           prefix: str, text_key: str, label_key: str, seed: int) -> Iterator[Row]:
+           prefix: str, text_key: str, label_key: str) -> Iterator[Row]:
     cluster_of = {i: c for c, its in clusters.items() for i in its}
     missing = [n for n in label_names if n not in cluster_of and n != "oos"]
     if missing:
@@ -125,7 +125,7 @@ def _build(ds, label_names: list[str], clusters: dict[str, list[str]], split_nam
         if split_name == "train" and intent != "oos" and heldout_intent(intent):
             continue
         rid = f"{prefix}-{split_name}-{i}"
-        rng = rng_for(rid, seed)
+        rng = rng_for(rid, DRAW)
         text = r[text_key]
         k = rng.randint(3, min(7, len(all_clusters)))
         meta = {"dedup_text": text, "intent": intent}
@@ -164,13 +164,12 @@ def _build(ds, label_names: list[str], clusters: dict[str, list[str]], split_nam
             yield row("-team", names_with, c)
 
 
-def banking77(ds, split_name: str, seed: int = 0) -> Iterator[Row]:
+def banking77(ds, split_name: str) -> Iterator[Row]:
     names = ds.features["label"].names
     return _build(ds, names, BANKING_CLUSTERS, split_name, "PolyAI/banking77", "cc-by-4.0", "banking77", "text",
-                  "label", seed)
+                  "label")
 
 
-def clinc(ds, split_name: str, seed: int = 0) -> Iterator[Row]:
+def clinc(ds, split_name: str) -> Iterator[Row]:
     names = ds.features["intent"].names
-    return _build(ds, names, CLINC_DOMAINS, split_name, "clinc/clinc_oos", "cc-by-3.0", "clinc", "text", "intent",
-                  seed)
+    return _build(ds, names, CLINC_DOMAINS, split_name, "clinc/clinc_oos", "cc-by-3.0", "clinc", "text", "intent")

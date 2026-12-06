@@ -3,8 +3,8 @@
     python -m kai_decider.data.export --data out/v1 --print prints/kai-decider-30b-glimmer.yaml --out out/v1-glimmer
         [--replay replay.jsonl]
 
-Each row becomes {"messages": [system, user, assistant=<letter>], **row_columns}. Options are shuffled per row
-(seed `--seed`), and a row with an annotator distribution gets its letter drawn from it. Refuses to write if any
+Each row becomes {"messages": [system, user, assistant=<letter>], **row_columns}. Options are shuffled per row,
+and a row with an annotator distribution gets its letter drawn from it (both keyed by the row and DRAW). Refuses to write if any
 training row overlaps the locked eval fingerprints.
 
 Every example is rendered with the training chat template (the print's Halo template, with the row columns as
@@ -26,6 +26,7 @@ from transformers import AutoTokenizer
 
 from ..prints import load_print
 from ..render import answer_labels, render_messages
+from ..schema import DRAW
 from .common import read_rows
 from .split import assert_disjoint
 
@@ -38,7 +39,6 @@ def main() -> None:
     ap.add_argument("--print", dest="print_path", required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--replay", type=Path, default=None, help="chat rows ({'messages': [...]}) trained whole")
-    ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--max-tokens", type=int, default=8192, help="the trainer's max_length")
     a = ap.parse_args()
 
@@ -65,7 +65,7 @@ def main() -> None:
             if control.search("\x1f".join([r.state, r.question, *r.options])):
                 with_control[r.family] += 1
                 continue
-            msgs, _ = render_messages(r, a.seed, with_answer=True, labels=labels)
+            msgs, _ = render_messages(r, DRAW, with_answer=True, labels=labels)
             n_tok = n_tokens(msgs)
             if n_tok > a.max_tokens:
                 too_long[r.family] += 1
@@ -84,7 +84,7 @@ def main() -> None:
                     f.write(json.dumps({**ex, **cols}, ensure_ascii=False) + "\n")
                     n_replay += 1
     q = np.percentile(lengths, [50, 95, 99, 100]).tolist() if lengths else []
-    (a.out / "export.json").write_text(json.dumps({"print": pc.name, "rows": n, "replay_rows": n_replay, "seed": a.seed,
+    (a.out / "export.json").write_text(json.dumps({"print": pc.name, "rows": n, "replay_rows": n_replay,
                                                    "max_tokens": a.max_tokens, "labels": labels, "dropped_too_long": dict(too_long),
                                                    "dropped_control_tokens": dict(with_control),
                                                    "tokens_p50_p95_p99_max": q, "answer_letters": dict(sorted(letters.items())),

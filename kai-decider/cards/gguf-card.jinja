@@ -5,7 +5,7 @@ library_name: gguf
 pipeline_tag: text-classification
 license: other
 license_name: muse-spark-open
-license_link: https://huggingface.co/{{ repo }}-GGUF/blob/main/LICENSE-MUSE-SPARK-OPEN.md
+license_link: https://huggingface.co/{{ gguf_repo }}/blob/main/LICENSE-MUSE-SPARK-OPEN.md
 language:
 - en
 tags:
@@ -33,9 +33,9 @@ it on `POST /v1/systemone` with no Modelfile.
 ## Ollama
 
 ```bash
-ollama pull hf.co/{{ repo }}-GGUF:Q4_K_M
+ollama pull hf.co/{{ gguf_repo }}:Q4_K_M
 curl http://localhost:11434/v1/systemone -d '{
-  "model": "hf.co/{{ repo }}-GGUF:Q4_K_M",
+  "model": "hf.co/{{ gguf_repo }}:Q4_K_M",
   "state": "Ticket 4411: the customer was charged twice for one order.",
   "questions": {
     "refund": {"type": "noul", "instructions": "Is a refund requested?"},

@@ -3,7 +3,8 @@
     KAI_DATA=../../data/v1 modal run --detach modal_jobs/eval_app.py --which glimmer-base --seed 0
     modal run --detach modal_jobs/eval_app.py --which all-baselines --limit 600
 
-Results land in the `kai-results` volume as <tag>-<which>-s<seed>.json, with every row's probabilities.
+Results land in the `kai-results` volume as <tag>-<which>-s<seed>.json, with every row's probabilities; `--seed` is the
+held-out eval's option order (the competition scores the eval at three).
 """
 
 from __future__ import annotations
@@ -117,8 +118,8 @@ def eval_general(model: str, out: str, limit: int | None) -> str:
 
 
 @app.function(image=hf_image, **KW)
-def eval_external(model: str, seed: int, out: str, limit: int | None) -> str:
-    cmd = [sys.executable, "-m", "kai_decider.eval.external", "--print", PRINT, "--model", model, "--seed", str(seed),
+def eval_external(model: str, out: str, limit: int | None) -> str:
+    cmd = [sys.executable, "-m", "kai_decider.eval.external", "--print", PRINT, "--model", model,
            "--out", f"/results/{out}"]
     if limit:
         cmd += ["--limit", str(limit)]
@@ -136,9 +137,9 @@ FN = {"hf": eval_hf, "strands": eval_strands, "pplx": eval_pplx}
 SO_BENCHES = ("typed-decisions", "opendecisions", "jevbench", "decisionpivot", "bev")
 
 
-def _so(scorer: str, model: str, bench: str, seed: int, out: str, limit: int | None) -> str:
+def _so(scorer: str, model: str, bench: str, out: str, limit: int | None) -> str:
     cmd = [sys.executable, "-m", "kai_decider.eval.systemone", "--bench", bench, "--print", PRINT, "--scorer", scorer,
-           "--model", model, "--seed", str(seed), "--out", f"/results/{out}"]
+           "--model", model, "--out", f"/results/{out}"]
     if limit:
         cmd += ["--limit", str(limit)]
     train_vol.reload()
@@ -152,18 +153,18 @@ def _so(scorer: str, model: str, bench: str, seed: int, out: str, limit: int | N
 
 
 @app.function(image=hf_image, **KW)
-def so_hf(model: str, bench: str, seed: int, out: str, limit: int | None) -> str:
-    return _so("hf", model, bench, seed, out, limit)
+def so_hf(model: str, bench: str, out: str, limit: int | None) -> str:
+    return _so("hf", model, bench, out, limit)
 
 
 @app.function(image=strands_image, **KW)
-def so_strands(model: str, bench: str, seed: int, out: str, limit: int | None) -> str:
-    return _so("strands", model, bench, seed, out, limit)
+def so_strands(model: str, bench: str, out: str, limit: int | None) -> str:
+    return _so("strands", model, bench, out, limit)
 
 
 @app.function(image=pplx_image, **KW)
-def so_pplx(model: str, bench: str, seed: int, out: str, limit: int | None) -> str:
-    return _so("pplx", model, bench, seed, out, limit)
+def so_pplx(model: str, bench: str, out: str, limit: int | None) -> str:
+    return _so("pplx", model, bench, out, limit)
 
 
 SO_FN = {"hf": so_hf, "strands": so_strands, "pplx": so_pplx}
@@ -190,13 +191,13 @@ def main(which: str = "glimmer-base", seed: int = 0, limit: int = 0, latency: in
         label = Path(model).name if name == "custom" else name
         if bench:
             for b in (SO_BENCHES if bench == "all" else bench.split(",")):
-                out = f"so-{b}-{label}-s{seed}{'-l' + str(limit) if limit else ''}.json"
-                jobs.append((f"{name} {b}", SO_FN[img], (mid, b, seed, out, limit or None)))
+                out = f"so-{b}-{label}{'-l' + str(limit) if limit else ''}.json"
+                jobs.append((f"{name} {b}", SO_FN[img], (mid, b, out, limit or None)))
             continue
         if external:
             if scorer != "hf":
                 raise SystemExit(f"{name}: Typed Decisions runs through the hf scorer here; Strands posts its own")
-            jobs.append((name, eval_external, (mid, seed, f"typed-decisions-{label}-s{seed}.json", limit or None)))
+            jobs.append((name, eval_external, (mid, f"typed-decisions-{label}.json", limit or None)))
             continue
         if general:
             if scorer != "hf":

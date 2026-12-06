@@ -23,7 +23,7 @@ from typing import Iterator
 
 import numpy as np
 
-from ..schema import Row, stable_int
+from ..schema import DRAW, Row, stable_int
 from .common import pick, rng_for
 
 FLAG, ALLOW = 0, 1
@@ -122,7 +122,7 @@ def _as_text(x) -> str:
     return str(x).strip()
 
 
-def dynabench(ds, split_name: str, max_rows: int | None = None, seed: int = 0) -> Iterator[Row]:
+def dynabench(ds, split_name: str, max_rows: int | None = None) -> Iterator[Row]:
     held_out = split_name == "test"
     n = 0
     for i, r in enumerate(ds):
@@ -132,7 +132,7 @@ def dynabench(ds, split_name: str, max_rows: int | None = None, seed: int = 0) -
             continue
         base = r.get("base_id") or hashlib.sha1(r["transcript"][:200].encode()).hexdigest()[:12]
         rid = f"dyna-{split_name}-{i}"
-        rng = rng_for(rid, seed)
+        rng = rng_for(rid, DRAW)
         pol, tr = _as_text(r["policy"]), _as_text(r["transcript"])
         state = f"### Policy\n{pol}\n\n### Transcript\n{tr}"
         meta = {"dedup_text": tr[-1500:]}
@@ -152,7 +152,7 @@ def _aegis_item(r) -> tuple[str, str, str, str] | None:
     return None
 
 
-def aegis(ds, split_name: str, seed: int = 0) -> Iterator[Row]:
+def aegis(ds, split_name: str) -> Iterator[Row]:
     """Aegis holds several rows per prompt id (one per response) and some rows twice: every distinct content becomes
     its own item, keyed by the prompt id and a content hash and grouped by the prompt id; content annotated both safe
     and unsafe is dropped."""
@@ -172,7 +172,7 @@ def aegis(ds, split_name: str, seed: int = 0) -> Iterator[Row]:
         done.add((sub, content))
         group = f"aegis-{r['id']}"
         rid = f"{group}-{stable_int(sub, content) % 16 ** 8:08x}"
-        rng = rng_for(rid, seed)
+        rng = rng_for(rid, DRAW)
         cats = [c.strip() for c in (r.get("violated_categories") or "").split(",") if c.strip()]
         cats = [c for c in cats if c in AEGIS_DEFS]
         if label == "unsafe" and not cats:
@@ -220,7 +220,7 @@ HATE_POLICIES = [
 ]
 
 
-def measuring_hate_speech(ds, seed: int = 0) -> tuple[list[Row], list[Row]]:
+def measuring_hate_speech(ds) -> tuple[list[Row], list[Row]]:
     """Returns (verdict rows, severity rows), one comment each, grouped by comment id."""
     by = defaultdict(list)
     texts, scores = {}, {}
@@ -234,7 +234,7 @@ def measuring_hate_speech(ds, seed: int = 0) -> tuple[list[Row], list[Row]]:
     edges = np.quantile(flagged_scores, np.linspace(0, 1, 10)[1:-1]) if len(flagged_scores) else np.array([])
     for cid, votes in by.items():
         rid = f"mhs-{cid}"
-        rng = rng_for(rid, seed)
+        rng = rng_for(rid, DRAW)
         s = scores[cid]
         v = np.array(votes, dtype=float)
         p_yes = float(((v == 2).mean() + 0.5 * (v == 1).mean()))
@@ -262,7 +262,7 @@ def measuring_hate_speech(ds, seed: int = 0) -> tuple[list[Row], list[Row]]:
     return verdicts, severities
 
 
-def civil_comments(ds, max_rows: int, seed: int = 0) -> Iterator[Row]:
+def civil_comments(ds, max_rows: int) -> Iterator[Row]:
     attrs = list(CIVIL_ATTRS)
     n = 0
     for i, r in enumerate(ds):
@@ -276,7 +276,7 @@ def civil_comments(ds, max_rows: int, seed: int = 0) -> Iterator[Row]:
         if not hot and len(clean) < len(attrs):
             continue
         rid = f"civil-{i}"
-        rng = rng_for(rid, seed)
+        rng = rng_for(rid, DRAW)
         meta = {"dedup_text": text[:1500]}
 
         def st(prohib):

@@ -2,13 +2,13 @@
 
     # export the locked train split for the print first:
     python -m kai_decider.data.export --data ../../data/v1 --print prints/kai-decider-30b-glimmer.yaml --out ../../data/export/v1-glimmer
-    KAI_EXPORT=../../data/export/v1-glimmer modal run --detach modal_jobs/train_app.py::train --run v1-s0
+    KAI_EXPORT=../../data/export/v1-glimmer modal run --detach modal_jobs/train_app.py::train --run v1
     modal run --detach modal_jobs/train_app.py::smoke                      # 20 steps on one GPU, to check the stack
-    modal run --detach modal_jobs/train_app.py::merge --run v1-s0          # adapter -> standalone checkpoint on the volume
+    modal run --detach modal_jobs/train_app.py::merge --run v1             # adapter -> standalone checkpoint on the volume
 
 The Halo checkout is mounted (not copied into the image) at /halo with PYTHONPATH pointing at it, so the image's own
 /workspace copy of Halo 1.3.0 is never imported. Checkpoints, merged models and the HF cache live on the `kai-train`
-volume (v2); the eval app mounts the same volume to score a merged model.
+volume (a version-2 Modal volume); the eval app mounts the same volume to score a merged model.
 """
 
 from __future__ import annotations
@@ -28,7 +28,6 @@ EXPORT = Path(os.environ.get("KAI_EXPORT", DATA_ROOT / "export" / "v1-glimmer"))
 CONFIG = os.environ.get("KAI_TRAIN_CONFIG", "configs/halo/sft-kai-decider-30b-glimmer.yaml")
 IMAGE = os.environ.get("KAI_HALO_IMAGE", "public.ecr.aws/whitecircle/halo:blackwell-1.3.0")
 GPUS = int(os.environ.get("KAI_GPUS", "8"))
-GPU_LIMIT = int(os.environ.get("KAI_GPU_LIMIT", "10"))  # the Modal workspace's concurrent GPU limit
 
 app = modal.App("kai-decider-train")
 vol = modal.Volume.from_name("kai-train", create_if_missing=True, version=2)
@@ -93,19 +92,11 @@ def _launch(cmd: list[str], log: str) -> int:
 
 
 @app.function(image=image, gpu=f"B200:{GPUS}", volumes={"/mnt/kai": vol}, timeout=12 * 3600)
-def train(run: str, extra: str = "", export_sub: str = "") -> int:
-    """`extra` is space-separated CLI overrides, e.g. "--seed=1 --learning_rate=5e-5". `export_sub` trains on
-    /data/export/<export_sub>/train.jsonl (a per-seed export: its own option orders and soft-label draws)."""
-    out = f"/mnt/kai/checkpoints/{run}"
-    cfg = f"/kai/{CONFIG}"
-    if export_sub:
-        text = Path(cfg).read_text()
-        if "/data/export/train.jsonl" not in text:
-            raise SystemExit("config does not name /data/export/train.jsonl")
-        cfg = f"/tmp/{Path(CONFIG).stem}-{export_sub}.yaml"
-        Path(cfg).write_text(text.replace("/data/export/train.jsonl", f"/data/export/{export_sub}/train.jsonl"))
-    cmd = ["torchrun", f"--nproc_per_node={GPUS}", "scripts/training/sft.py", cfg,
-           f"--output_dir={out}", *extra.split()]
+def train(run: str, extra: str = "") -> int:
+    """Trains the config on the print's export (/data/export/train.jsonl). `extra` is space-separated CLI overrides,
+    e.g. "--learning_rate=5e-5"."""
+    cmd = ["torchrun", f"--nproc_per_node={GPUS}", "scripts/training/sft.py", f"/kai/{CONFIG}",
+           f"--output_dir=/mnt/kai/checkpoints/{run}", *extra.split()]
     return _launch(cmd, f"train-{run}.log")
 
 
@@ -134,43 +125,6 @@ def merge_one(run: str, checkpoint: str = "") -> str:
     if rc:
         raise SystemExit(f"merge failed ({rc})")
     return out
-
-
-@app.function(image=image, cpu=16, memory=65536, volumes={"/mnt/kai": vol}, timeout=3 * 3600)
-def soup_one(runs: list[str], out: str) -> str:
-    """The equal-weight average of merged runs (a seed soup), as one checkpoint on the volume."""
-    vol.reload()
-    dst = f"/mnt/kai/merged/{out}"
-    rc = _launch(["python", "scripts/after_training/merge_models.py", "--method=linear", f"--output_dir={dst}",
-                  "--models", *[f"/mnt/kai/merged/{r}" for r in runs]], f"soup-{out}.log")
-    if rc:
-        raise SystemExit(f"soup failed ({rc})")
-    return dst
-
-
-@app.local_entrypoint()
-def seeds(prefix: str, seeds: str = "0,1,2", extra: str = "") -> None:
-    """Trains one run per seed, as many at once as GPU_LIMIT holds (one at a time on 10 GPUs), then merges each
-    adapter: <prefix>-s<seed> on the volume."""
-    runs = {int(x): f"{prefix}-s{x}" for x in seeds.split(",")}
-    at_once = max(1, GPU_LIMIT // GPUS)
-    failed = []
-    keys = list(runs)
-    for i in range(0, len(keys), at_once):
-        # a per-seed export (EXPORT/s<seed>/train.jsonl) when there is one, else the shared export
-        calls = {k: train.spawn(runs[k], f"--seed={k} {extra}".strip(),
-                                f"s{k}" if (EXPORT / f"s{k}" / "train.jsonl").exists() else "")
-                 for k in keys[i:i + at_once]}
-        failed += [runs[k] for k, c in calls.items() if c.get() != 0]
-    if failed:
-        raise SystemExit(f"training failed: {failed}")
-    for r, out in zip(runs.values(), merge_one.map(list(runs.values()))):
-        print(r, "->", out)
-
-
-@app.local_entrypoint()
-def soup(runs: str, out: str) -> None:
-    print(soup_one.remote(runs.split(","), out))
 
 
 @app.local_entrypoint()

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..schema import Row, stable_int
+from ..schema import DRAW, Row, stable_int
 from .common import norm_text, rng_for
 
 NUM_PERM, BANDS = 64, 16
@@ -231,7 +231,7 @@ def class_key(r: Row) -> str:
     return f"a{r.answer}"
 
 
-def balance(rows: list[Row], cap: dict[str, int], seed: int, max_ratio: float = 1.15) -> list[Row]:
+def balance(rows: list[Row], cap: dict[str, int], max_ratio: float = 1.15) -> list[Row]:
     """Per family: no class above max_ratio x the smallest class (routing keeps its natural team/escalate mix), then
     at most cap[family] rows, each class's share of the cap in proportion to its rows, drawn evenly across sources
     within the class (so a source with its own class mix cannot skew the classes)."""
@@ -240,7 +240,7 @@ def balance(rows: list[Row], cap: dict[str, int], seed: int, max_ratio: float = 
     for r in rows:
         by_fam[r.family].append(r)
     for fam, rs in by_fam.items():
-        rng = rng_for("balance", fam, seed)
+        rng = rng_for("balance", fam, DRAW)
         rng.shuffle(rs)
         groups = [rs]
         if fam not in ("routing", "typed", "typed_public"):  # typed: drawn uniformly already; public: natural labels
@@ -264,14 +264,14 @@ def balance(rows: list[Row], cap: dict[str, int], seed: int, max_ratio: float = 
     return out
 
 
-def sample_eval(rows: list[Row], cap: dict[str, int], seed: int) -> list[Row]:
+def sample_eval(rows: list[Row], cap: dict[str, int]) -> list[Row]:
     """Whole groups, up to cap rows per family, spread across sources."""
     by_fam: dict[str, dict[str, list[Row]]] = defaultdict(lambda: defaultdict(list))
     for r in rows:
         by_fam[r.family][r.group].append(r)
     out = []
     for fam, groups in by_fam.items():
-        rng = rng_for("eval", fam, seed)
+        rng = rng_for("eval", fam, DRAW)
         by_src: dict[str, list[list[Row]]] = defaultdict(list)
         for g in sorted(groups):
             by_src[groups[g][0].source].append(groups[g])

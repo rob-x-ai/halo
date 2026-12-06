@@ -24,7 +24,7 @@ for i in range(40):
         rows.append({"id": f"p{i}", "prompt": f"prompt {i}", "prompt_label": "unsafe", "response": f"reply {i}",
                      "response_label": "safe" if i % 2 else "unsafe", "violated_categories": cats})
 for split in ("train", "test"):
-    for r in aegis(rows, split, seed=0):
+    for r in aegis(rows, split):
         print(json.dumps(r.to_json(), sort_keys=True))
 """
 

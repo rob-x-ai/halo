@@ -17,6 +17,8 @@ from pathlib import Path
 from decision_index.runner import iter_rows
 from decision_index.suite.io import Suite
 
+from ..schema import DRAW
+
 
 def _suite(path: Path) -> Suite:
     suite = Suite(path)
@@ -33,11 +35,11 @@ def suite_requests(path: Path) -> dict[str, list[dict]]:
     return dict(sorted(out.items()))
 
 
-def latency_sample(path: Path, n: int, seed: int = 0) -> list[dict]:
+def latency_sample(path: Path, n: int) -> list[dict]:
     """`n` requests drawn uniformly over the requests the edition scores, each tagged with its benchmark."""
     pool = [{"benchmark": r["_evaluation"]["dataset"], "run_id": r["_evaluation"]["run_id"], "state": r["state"],
              "questions": r["questions"]} for r in _suite(path).rows(apply_exclusions=True)]
-    return random.Random(seed).sample(pool, min(n, len(pool)))
+    return random.Random(DRAW).sample(pool, min(n, len(pool)))
 
 
 def main() -> None:

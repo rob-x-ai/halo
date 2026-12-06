@@ -2,7 +2,7 @@
 published decider's own runtime, with each benchmark's own metric.
 
     python -m kai_decider.eval.systemone --bench opendecisions --print prints/kai-decider-30b-glimmer.yaml \
-        --model <hub id or path> [--scorer hf|pipeline|http|strands|pplx] [--url ...] --seed 0 --out out.json
+        --model <hub id or path> [--scorer hf|pipeline|http|strands|pplx] [--url ...] --out out.json
 
 Benchmarks, each pinned to a revision. All are evaluation only: no item of any of them is in the training data.
 - typed-decisions  LocalLLaMA/typed-decisions, test: 400 cases, 2,000 questions, soft gold; the leaderboard's metrics
@@ -35,7 +35,7 @@ import numpy as np
 
 from ..prints import load_print
 from ..render import content_text, state_text, typed_options
-from ..schema import MAX_OPTIONS, Row, permutation, question_type
+from ..schema import DRAW, MAX_OPTIONS, Row, permutation, question_type
 from .external import leaderboard_metrics
 from .metrics import softmax
 from .run import read_temperature
@@ -289,7 +289,6 @@ def main() -> None:
                     help="hf: our letter readout; pipeline: transformers' decision pipeline on --model; http: a "
                          "/v1/systemone server at --url serving --model (Ollama, llama-server, transformers serve)")
     ap.add_argument("--url", default="http://127.0.0.1:11434/v1/systemone")
-    ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--temperature", type=float, default=None)
     ap.add_argument("--limit", type=int, default=None, help="items, for a quick check (bev: the sample size)")
     ap.add_argument("--out", type=Path, required=True)
@@ -309,16 +308,16 @@ def main() -> None:
                   "strands": lambda: scorers.StrandsScorer(a.model), "pplx": lambda: scorers.PplxScorer(a.model)}[a.scorer]()
         t = None
     t0 = time.time()
-    raw = scorer.score(rows, a.seed)
+    raw = scorer.score(rows, DRAW)
     probs = []
     for r, s in zip(rows, raw):
-        perm = permutation(r, a.seed)
+        perm = permutation(r, DRAW)
         shown = np.asarray(s, dtype=float) if t is None else softmax(np.asarray(s), t[question_type(r)])
         canon = np.zeros(len(r.options))
         canon[perm] = shown  # shown position k holds canonical option perm[k]
         probs.append((canon / canon.sum()).tolist())
     res = {"benchmark": f"{PINS[a.bench][0]}@{PINS[a.bench][1]}", "bench": a.bench, "model": a.model,
-           "scorer": a.scorer, "seed": a.seed, "temperature": t, "n": len(rows),
+           "scorer": a.scorer, "temperature": t, "n": len(rows),
            "over_window": len(getattr(scorer, "over_window", []) or []), f"excluded_over_{MAX_OPTIONS}_options": len(too_many),
            **metric(a.bench, rows, probs),
            "seconds": time.time() - t0}
@@ -326,7 +325,7 @@ def main() -> None:
     items = [{"id": r.id, "type": r.family[3:], "sub": r.subtask, "keys": r.meta["so"]["keys"], "probs": p,
               "gold": r.meta["gold_key"]} for r, p in zip(rows, probs)]
     a.out.write_text(json.dumps({**res, "items": items}, indent=1))
-    print(json.dumps({"bench": a.bench, "model": a.model, "seed": a.seed, **res["headline"],
+    print(json.dumps({"bench": a.bench, "model": a.model, **res["headline"],
                       "accuracy": round(res["overall"]["accuracy"], 4)}))
 
 

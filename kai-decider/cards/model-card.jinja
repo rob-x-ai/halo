@@ -1,6 +1,8 @@
 ---
 base_model: {{ base }}
 base_model_relation: finetune
+datasets:
+- {{ dataset }}
 library_name: transformers
 pipeline_tag: text-classification
 license: other
@@ -47,14 +49,14 @@ decide({
 A `noul` answer is the probability of true; a `choice` answer carries the probability of each criterion; a `score`
 answer carries the probability of each level and their expected value. Options are labelled A to Z, then AA to ZZ, up
 to 255 per question. `transformers serve` answers the same requests on `POST /v1/systemone`. For Ollama and
-llama.cpp, use [{{ repo }}-GGUF](https://huggingface.co/{{ repo }}-GGUF).
+llama.cpp, use [{{ gguf_repo }}](https://huggingface.co/{{ gguf_repo }}).
 {% if temperatures %}
 The probabilities are calibrated: `decision.json` holds one temperature per question type ({{ temperatures }}), fitted
 on a held-out calibration split.
 {% endif %}
 ## Training data
 
-{{ "{:,}".format(train_rows) }} training rows in six families. Every label comes from a dataset's gold annotation or
+{{ "{:,}".format(train_rows) }} training rows in six families, published as [{{ dataset }}](https://huggingface.co/datasets/{{ dataset }}). Every label comes from a dataset's gold annotation or
 from construction (the code that builds a row fixes its label); none is a model's judgment. The teacher, Muse Spark
 Open on Baseten, writes the text of the synthetic scenarios to a spec, and a second teacher call drops a scenario whose
 text does not match its spec.
@@ -71,8 +73,7 @@ group (rows built from one item stay in one split), with scenario kinds and inte
 Supervised fine-tuning with the loss on the answer turn only: LoRA r {{ cfg.lora_r }}, alpha {{ cfg.lora_alpha }} on the
 attention and MLP projections, {{ cfg.num_train_epochs | int }} epoch at learning rate {{ cfg.learning_rate }}
 ({{ cfg.lr_scheduler_type }}), packed {{ "{:,}".format(cfg.max_length) }}-token sequences, gradient clipping at
-{{ cfg.max_grad_norm }}, seed {{ seed }}, on {{ gpus }} {{ gpu_type }} GPUs; the adapter is merged into the base
-weights.
+{{ cfg.max_grad_norm }}, on {{ gpus }} {{ gpu_type }} GPUs; the adapter is merged into the base weights.
 
 ## Benchmark exposure
 

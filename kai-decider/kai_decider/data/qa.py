@@ -1,6 +1,7 @@
-"""The data gate: checks a built dataset and its per-seed exports before any training run.
+"""The data gate: checks a built dataset and its export before any training run.
 
-    python -m kai_decider.data.qa --data ../../data/v1 [--export ../../data/export/v1-glimmer] [--samples 6]
+    python -m kai_decider.data.qa --data ../../data/v1 --print prints/kai-decider-30b-glimmer.yaml \
+        [--export ../../data/export/v1-glimmer] [--samples 6]
 
 Each check passes, warns or fails; the report goes to <data>/qa.json, rendered samples of every family and subtask to
 <data>/qa-samples.txt (read them), and the process exits non-zero when any check fails.
@@ -20,7 +21,7 @@ from transformers import AutoTokenizer
 
 from ..prints import load_print
 from ..render import SYSTEM_PROMPT, answer_labels, render_messages
-from ..schema import FAMILIES, Row, sampled_answer, validate
+from ..schema import DRAW, FAMILIES, Row, sampled_answer, validate
 from .build import TEST_CAP, TRAIN_CAP
 from .common import read_rows, rng_for
 from .public_typed import PER_SOURCE, WIDE_PER_SOURCE
@@ -244,73 +245,68 @@ def _position_p_values(pos: dict[int, Counter]) -> dict[str, float]:
     return out
 
 
-def check_render(rep: Report, splits: dict[str, list[Row]], seeds: list[int], labels: list[str]) -> None:
-    """Label targets, answer-position balance and soft-label draws, from the rows themselves (any seed)."""
+def check_render(rep: Report, splits: dict[str, list[Row]], labels: list[str]) -> None:
+    """Label targets, answer-position balance and soft-label draws of the training rows, as the export renders them."""
     train = splits["train"]
-    for seed in seeds:
-        pos: dict[int, Counter] = defaultdict(Counter)
-        wrong = 0
-        for r in train:
-            msgs, perm = render_messages(r, seed, with_answer=True, labels=labels)
-            k = labels.index(msgs[-1]["content"])
-            wrong += perm[k] != sampled_answer(r, seed)
-            if not r.ordinal:
-                pos[len(r.options)][k] += 1
-        p_values = _position_p_values(pos)
-        rep.ok(f"seed {seed}: target label = the drawn answer", wrong == 0, wrong=wrong)
-        rep.ok(f"seed {seed}: answer position uniform (shuffled rows)",
-               min(p_values.values()) >= POSITION_ALPHA / len(p_values),
-               alpha_per_test=POSITION_ALPHA / len(p_values), p_by_n_options=p_values)
+    pos: dict[int, Counter] = defaultdict(Counter)
+    wrong = 0
+    for r in train:
+        msgs, perm = render_messages(r, DRAW, with_answer=True, labels=labels)
+        k = labels.index(msgs[-1]["content"])
+        wrong += perm[k] != sampled_answer(r, DRAW)
+        if not r.ordinal:
+            pos[len(r.options)][k] += 1
+    p_values = _position_p_values(pos)
+    rep.ok("target label = the drawn answer", wrong == 0, wrong=wrong)
+    rep.ok("answer position uniform (shuffled rows)", min(p_values.values()) >= POSITION_ALPHA / len(p_values),
+           alpha_per_test=POSITION_ALPHA / len(p_values), p_by_n_options=p_values)
     soft = [r for r in train if r.label_dist is not None]
-    if soft and len(seeds) > 1:
-        varied = sum(len({sampled_answer(r, s) for s in seeds}) > 1 for r in soft)
-        expect = float(np.mean([1 - sum(p ** len(seeds) for p in r.label_dist) for r in soft]))
-        rep.ok("soft labels drawn per seed", abs(varied / len(soft) - expect) < 0.05, varied_share=round(varied / len(soft), 3),
-               expected=round(expect, 3), soft_rows=len(soft))
+    if soft:  # how many draws land on each row's most likely option, against what the distributions expect
+        top = [max(r.label_dist) for r in soft]
+        hits = sum(sampled_answer(r, DRAW) == int(np.argmax(r.label_dist)) for r in soft)
+        sd = float(np.sqrt(sum(p * (1 - p) for p in top)))
+        z = (hits - sum(top)) / sd if sd else 0.0
+        rep.ok("soft labels drawn from their distributions", abs(z) < 4, top_option_draws=hits,
+               expected=round(sum(top), 1), z=round(z, 2), soft_rows=len(soft))
 
 
-def check_exports(rep: Report, splits: dict[str, list[Row]], export: Path, labels: list[str]) -> list[int]:
-    seeds = []
-    for d in sorted(p for p in export.glob("s*") if (p / "train.jsonl").exists()):
-        meta = json.loads((d / "export.json").read_text())
-        seed = int(meta["seed"])
-        seeds.append(seed)
-        rep.ok(f"export s{seed}: the print's answer labels", meta.get("labels") == labels, n_labels=len(labels))
-        dropped = sum(v for k, v in meta.get("dropped_too_long", {}).items() if k != "replay")
-        dropped += sum(meta.get("dropped_control_tokens", {}).values())
-        train = iter(splits["train"])
-        n_lines, skipped, mismatch, cols = 0, 0, 0, Counter()
-        with (d / "train.jsonl").open() as f:
-            for line in f:
-                ex = json.loads(line)
-                n_lines += 1
-                cols[json.dumps({k: v for k, v in ex.items() if k != "messages"}, sort_keys=True)] += 1
-                if n_lines > meta["rows"]:  # replay examples follow the rows
-                    continue
-                while True:
-                    r = next(train, None)
-                    if r is None:
-                        mismatch += 1
-                        break
-                    msgs, _ = render_messages(r, seed, with_answer=True, labels=labels)
-                    if msgs == ex["messages"]:
-                        break
-                    skipped += 1
-        skipped += sum(1 for _ in train)
-        ok = mismatch == 0 and skipped == dropped and n_lines == meta["rows"] + meta.get("replay_rows", 0)
-        rep.ok(f"export s{seed}: every line is its train row, rendered", ok, lines=n_lines, rows=meta["rows"],
-               replay=meta.get("replay_rows", 0), rows_not_exported=skipped, dropped_too_long=dropped,
-               unmatched_lines=mismatch)
-        rep.ok(f"export s{seed}: rows spelling a control token, dropped", True, dropped=meta.get("dropped_control_tokens"))
-        rep.ok(f"export s{seed}: drops for length under 0.5%", dropped <= 0.005 * len(splits["train"]),
-               dropped=meta.get("dropped_too_long"), tokens_p50_p95_p99_max=meta.get("tokens_p50_p95_p99_max"),
-               max_tokens=meta.get("max_tokens"))
-        rep.ok(f"export s{seed}: one set of row columns", len(cols) == 1, columns=list(cols))
-        with (d / "train.jsonl").open() as f:
-            first = json.loads(f.readline())["messages"]
-        rep.ok(f"export s{seed}: system prompt", first[0]["content"] == SYSTEM_PROMPT)
-    rep.ok("per-seed exports found", bool(seeds), warn=True, seeds=seeds)
-    return seeds
+def check_export(rep: Report, splits: dict[str, list[Row]], export: Path, labels: list[str]) -> None:
+    """The print's export (train.jsonl and export.json): every line is its train row, rendered as the export does."""
+    meta = json.loads((export / "export.json").read_text())
+    rep.ok("export: the print's answer labels", meta.get("labels") == labels, n_labels=len(labels))
+    dropped = sum(v for k, v in meta.get("dropped_too_long", {}).items() if k != "replay")
+    dropped += sum(meta.get("dropped_control_tokens", {}).values())
+    train = iter(splits["train"])
+    n_lines, skipped, mismatch, cols = 0, 0, 0, Counter()
+    with (export / "train.jsonl").open() as f:
+        for line in f:
+            ex = json.loads(line)
+            n_lines += 1
+            cols[json.dumps({k: v for k, v in ex.items() if k != "messages"}, sort_keys=True)] += 1
+            if n_lines > meta["rows"]:  # replay examples follow the rows
+                continue
+            while True:
+                r = next(train, None)
+                if r is None:
+                    mismatch += 1
+                    break
+                msgs, _ = render_messages(r, DRAW, with_answer=True, labels=labels)
+                if msgs == ex["messages"]:
+                    break
+                skipped += 1
+    skipped += sum(1 for _ in train)
+    ok = mismatch == 0 and skipped == dropped and n_lines == meta["rows"] + meta.get("replay_rows", 0)
+    rep.ok("export: every line is its train row, rendered", ok, lines=n_lines, rows=meta["rows"],
+           replay=meta.get("replay_rows", 0), rows_not_exported=skipped, dropped_too_long=dropped,
+           unmatched_lines=mismatch)
+    rep.ok("export: rows spelling a control token, dropped", True, dropped=meta.get("dropped_control_tokens"))
+    rep.ok("export: drops for length under 0.5%", dropped <= 0.005 * len(splits["train"]),
+           dropped=meta.get("dropped_too_long"), tokens_p50_p95_p99_max=meta.get("tokens_p50_p95_p99_max"),
+           max_tokens=meta.get("max_tokens"))
+    rep.ok("export: one set of row columns", len(cols) == 1, columns=list(cols))
+    with (export / "train.jsonl").open() as f:
+        first = json.loads(f.readline())["messages"]
+    rep.ok("export: system prompt", first[0]["content"] == SYSTEM_PROMPT)
 
 
 def dump_samples(splits: dict[str, list[Row]], out: Path, k: int, labels: list[str]) -> None:
@@ -322,7 +318,7 @@ def dump_samples(splits: dict[str, list[Row]], out: Path, k: int, labels: list[s
             rs = by_sub[sub]
             rng = rng_for("qa-samples", sub)
             for r in rng.sample(rs, min(k, len(rs))):
-                msgs, perm = render_messages(r, 0, with_answer=True, labels=labels)
+                msgs, perm = render_messages(r, DRAW, with_answer=True, labels=labels)
                 f.write(f"{'=' * 100}\n{sub}  id={r.id}  source={r.source}  label={r.label_method}  "
                         f"answer={r.options[r.answer]!r}  target={msgs[-1]['content']}"
                         f"{'  dist=' + str([round(p, 2) for p in r.label_dist]) if r.label_dist else ''}\n"
@@ -334,7 +330,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", type=Path, required=True)
     ap.add_argument("--print", dest="print_path", required=True, help="the print the exports are for")
-    ap.add_argument("--export", type=Path, default=None, help="folder of per-seed exports (s0/, s1/, ...)")
+    ap.add_argument("--export", type=Path, default=None, help="the print's export folder (train.jsonl, export.json)")
     ap.add_argument("--samples", type=int, default=6, help="rendered samples per family/subtask")
     a = ap.parse_args()
 
@@ -351,8 +347,9 @@ def main() -> None:
     check_public_typed(rep, splits)
     rep.ok("every row fits the print's labels", max(len(r.options) for s in splits.values() for r in s) <= len(labels),
            n_labels=len(labels))
-    seeds = check_exports(rep, splits, a.export, labels) if a.export else []
-    check_render(rep, splits, seeds or [0, 1, 2], labels)
+    if a.export:
+        check_export(rep, splits, a.export, labels)
+    check_render(rep, splits, labels)
     dump_samples(splits, a.data / "qa-samples.txt", a.samples, labels)
     (a.data / "qa.json").write_text(json.dumps({"failed": rep.failed, "checks": rep.checks}, indent=1, ensure_ascii=False))
     print(json.dumps({"failed": rep.failed, "warnings": [c["check"] for c in rep.checks if c["status"] == "warn"]}))

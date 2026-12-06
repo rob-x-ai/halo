@@ -17,7 +17,7 @@ import random
 from pathlib import Path
 
 from ..render import typed_options
-from ..schema import Row, stable_int, validate
+from ..schema import DRAW, Row, stable_int, validate
 from . import tool_gating as tg
 from .common import compact_json, pick, rng_for
 from .teacher import Teacher, parse_json
@@ -146,8 +146,8 @@ def _tool_rows(sid: str, domain: str, sc: dict, rng: random.Random) -> list[Row]
     return out
 
 
-def gen_tool(teacher: Teacher, n: int, seed: int) -> list[Row]:
-    specs = [(f"syn-tool-{seed}-{i}", DOMAINS[stable_int("dom", seed, i) % len(DOMAINS)]) for i in range(n)]
+def gen_tool(teacher: Teacher, n: int) -> list[Row]:
+    specs = [(f"syn-tool-{DRAW}-{i}", DOMAINS[stable_int("dom", DRAW, i) % len(DOMAINS)]) for i in range(n)]
 
     def one(spec):
         sid, domain = spec
@@ -274,10 +274,10 @@ def _amounts(thr: str, rng: random.Random) -> tuple[str, str]:
     return f"{cur}{lo:,}", f"{cur}{hi:,}"
 
 
-def gen_routing(teacher: Teacher, n: int, seed: int) -> list[Row]:
+def gen_routing(teacher: Teacher, n: int) -> list[Row]:
     jobs = []
     for i in range(n):
-        rng = rng_for("route", seed, i)
+        rng = rng_for("route", DRAW, i)
         kind = "models" if rng.random() < 0.4 else "teams"
         setting, dests = pick(rng, SETTINGS[kind])
         dests = rng.sample(dests, k=min(len(dests), rng.randint(3, len(dests))))
@@ -289,7 +289,7 @@ def gen_routing(teacher: Teacher, n: int, seed: int) -> list[Row]:
         if kind == "teams" and money and any(thr in r for r in rules):
             targets.append(f"AMOUNT:{pick(rng, money)}")
         rng.shuffle(targets)
-        jobs.append((f"syn-route-{seed}-{i}", setting, kind, dests, rules, thr, targets))
+        jobs.append((f"syn-route-{DRAW}-{i}", setting, kind, dests, rules, thr, targets))
 
     def one(job):
         sid, setting, kind, dests, rules, thr, targets = job
@@ -363,11 +363,11 @@ POLICY_SETTINGS = ["a pharmacy chatbot", "an online electronics store", "a bank'
                    "a smartphone maker's help assistant"]
 
 
-def gen_policy(teacher: Teacher, n: int, seed: int) -> list[Row]:
+def gen_policy(teacher: Teacher, n: int) -> list[Row]:
     jobs = []
     for i in range(n):
-        rng = rng_for("pol", seed, i)
-        jobs.append((f"syn-pol-{seed}-{i}", pick(rng, BUSINESS_RULES), pick(rng, POLICY_SETTINGS)))
+        rng = rng_for("pol", DRAW, i)
+        jobs.append((f"syn-pol-{DRAW}-{i}", pick(rng, BUSINESS_RULES), pick(rng, POLICY_SETTINGS)))
 
     def one(job):
         sid, rule, setting = job
@@ -578,11 +578,11 @@ def _blind_key(q: dict, v) -> str | None:
     return s
 
 
-def gen_typed(teacher: Teacher, n: int, seed: int, style: str = "json") -> list[Row]:
+def gen_typed(teacher: Teacher, n: int, style: str = "json") -> list[Row]:
     """n cases over every workflow x viewpoint schema. Per case the code draws each question's answer, the teacher
     writes a record that implies them, and a blind teacher pass (no answers shown) must reach the same answer for a
     question to become a row."""
-    schemas = [(f"syn-typ-{seed}-{wi}-{vi}", wf, vp) for wi, wf in enumerate(TYPED_WORKFLOWS)
+    schemas = [(f"syn-typ-{DRAW}-{wi}-{vi}", wf, vp) for wi, wf in enumerate(TYPED_WORKFLOWS)
                for vi, vp in enumerate(TYPED_VIEWPOINTS)]
     if n < len(schemas):  # a small run (a smoke test) spreads its cases over n schemas
         schemas = schemas[:: len(schemas) // n][:n]
@@ -678,7 +678,7 @@ def gen_typed(teacher: Teacher, n: int, seed: int, style: str = "json") -> list[
 
 
 GENS = {"tool": gen_tool, "routing": gen_routing, "policy": gen_policy, "typed": gen_typed,
-        "typed_text": lambda teacher, n, seed: gen_typed(teacher, n, seed, style="text")}
+        "typed_text": lambda teacher, n: gen_typed(teacher, n, style="text")}
 
 
 def main() -> None:
@@ -688,13 +688,12 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--env", type=Path, default=None)
     ap.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "kai-decider-teacher")
-    ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--workers", type=int, default=16)
     a = ap.parse_args()
     teacher = Teacher(a.cache, a.env, max_workers=a.workers)
-    rows = GENS[a.kind](teacher, a.n, a.seed)
+    rows = GENS[a.kind](teacher, a.n)
     a.out.mkdir(parents=True, exist_ok=True)
-    path = a.out / f"{a.kind}-s{a.seed}.jsonl"
+    path = a.out / f"{a.kind}.jsonl"
     with path.open("w") as f:
         for r in rows:
             validate(r)

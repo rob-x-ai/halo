@@ -30,3 +30,5 @@ halo:
 
 output:
   hf_repo: kroonen-ai/kai-decider-30b-glimmer
+  hf_gguf_repo: rob-x-ai/kai-decider-30b-glimmer-GGUF   # the kroonen-ai org's private storage is full
+  hf_dataset: kroonen-ai/kai-decider-data   # the dataset every print trains on

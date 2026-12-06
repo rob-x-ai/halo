@@ -1,6 +1,6 @@
 """Public decision benchmarks other deciders report on, scored through the print's own decision scorer.
 
-    python -m kai_decider.eval.external --print prints/kai-decider-30b-glimmer.yaml --model <id or path> --seed 0 --out out.json
+    python -m kai_decider.eval.external --print prints/kai-decider-30b-glimmer.yaml --model <id or path> --out out.json
 
 Typed Decisions (LocalLLaMA/typed-decisions, `all`, test: 400 cases, 2,000 typed questions, Apache-2.0): each
 question becomes one lettered decision over its options (a `score` scale keeps its order), and the metrics are the
@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from ..prints import load_print
-from ..schema import Row, permutation, question_type
+from ..schema import DRAW, Row, permutation, question_type
 from .metrics import softmax
 from .run import read_temperature
 
@@ -71,7 +71,6 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--print", dest="print_path", required=True)
     ap.add_argument("--model", required=True)
-    ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--temperature", type=float, default=None)
     ap.add_argument("--limit", type=int, default=None, help="cases, for a quick check")
     ap.add_argument("--out", type=Path, required=True)
@@ -84,15 +83,15 @@ def main() -> None:
     scorer = HFCausalScorer(a.model, pc)
     t = read_temperature(a.model, a.temperature)
     t0 = time.time()
-    scores = scorer.score(rows, a.seed)
+    scores = scorer.score(rows, DRAW)
     items = []
     for r, s in zip(rows, scores):
-        perm = permutation(r, a.seed)
+        perm = permutation(r, DRAW)
         shown = softmax(np.asarray(s), t[question_type(r)])
         canon = np.zeros(len(r.options))
         canon[perm] = shown  # shown position k holds canonical option perm[k]
         items.append({"id": r.id, "type": r.family[3:], "workflow": r.subtask, "probs": canon.tolist(), "gold": r.label_dist})
-    res = {"benchmark": f"{TD_REPO}@{TD_REVISION}", "model": a.model, "seed": a.seed, "temperature": t,
+    res = {"benchmark": f"{TD_REPO}@{TD_REVISION}", "model": a.model, "temperature": t,
            "overall": leaderboard_metrics(items),
            "by_type": {k: leaderboard_metrics([i for i in items if i["type"] == k]) for k in sorted({i["type"] for i in items})},
            "by_workflow": {k: leaderboard_metrics([i for i in items if i["workflow"] == k])
@@ -100,7 +99,7 @@ def main() -> None:
            "seconds": time.time() - t0}
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text(json.dumps({**res, "items": items}, indent=1))
-    print(json.dumps({"model": a.model, "seed": a.seed, **{k: round(v, 4) for k, v in res["overall"].items()}}))
+    print(json.dumps({"model": a.model, **{k: round(v, 4) for k, v in res["overall"].items()}}))
 
 
 if __name__ == "__main__":

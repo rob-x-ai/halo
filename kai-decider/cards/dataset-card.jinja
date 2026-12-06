@@ -1,0 +1,96 @@
+---
+license: other
+license_name: per-row
+pretty_name: KAI Decider training data
+language:
+- en
+task_categories:
+- text-classification
+tags:
+- decision-model
+- systemone
+- halo
+size_categories:
+- 100K<n<1M
+configs:
+- config_name: default
+  data_files:
+  - split: train
+    path: data/train.jsonl
+  - split: validation
+    path: data/calib.jsonl
+  - split: test
+    path: data/test.jsonl
+---
+
+# KAI Decider training data
+
+**{{ d.built_with }}** {{ d.competition }}
+
+The data every KAI Decider print trains on: {{ "{:,}".format(train_rows) }} training rows, {{ "{:,}".format(calib_rows) }}
+calibration rows and {{ "{:,}".format(test_rows) }} test rows. A row is one decision: a state (text or JSON), a question
+and its options, one of which is right. Each label comes from the source's gold data or is fixed by construction
+(`label_method`). The teacher, Muse Spark Open (`{{ teacher }}`, through the Baseten Model API), writes the text of the
+synthetic rows and filters them for validity, but it does not choose any label.
+
+[{{ model_repo }}](https://huggingface.co/{{ model_repo }}) is the {{ print_name }} print, trained on
+`export/{{ print_name }}/train.jsonl`.
+
+## Files
+
+| Path | Contents |
+|---|---|
+| `data/train.jsonl` | The training rows |
+| `data/calib.jsonl` | Held-out rows the per-type temperatures are fitted on |
+| `data/test.jsonl` | Held-out rows the eval command scores (`kai_decider.eval.run`) |
+| `lock.json` | Row count and SHA-256 of each split, and the rows the decontamination dropped, per source |
+| `stats.json` | Rows per subtask and per source in each split |
+| `shared-sources.json` | The datasets the training rows share with public benchmarks, and how each was matched |
+| `qa.json` | The data gate's report (`kai_decider.data.qa`) |
+| `export/{{ print_name }}/` | The training split rendered for {{ print_name }}, the exact file it trained on, with `export.json` |
+| `sources/synth/` | The teacher-written rows before the split, as the build reads them |
+| `LICENSE-MUSE-SPARK-OPEN.md` | The license of the teacher's output |
+
+## Row fields
+
+`id`, `family`, `subtask`, `state`, `question`, `options`, `answer` (index of the right option), `group` (rows built from
+one item; a group stays in one split), `source`, `license`, `label_method` (`gold`, `programmatic` or `constructed`),
+`pair_id`, `ordinal` (a score scale: its options keep their order), `keyed` (options shown in their given order),
+`label_dist` (the annotators' distribution, where they disagreed) and `meta`.
+
+Rows store no answer letter. The export shuffles each row's options (except ordinal and keyed rows) and, for a row with
+`label_dist`, draws the target from it.
+
+## Families
+
+| Family | Task | Training rows | Sources (training rows) |
+|---|---|---:|---|
+{% for f in families %}| `{{ f.name }}` | {{ f.task }} | {{ "{:,}".format(f.rows) }} | {{ f.sources }} |
+{% endfor %}
+## Sources and licenses
+
+Each row's `license` field gives the license of the data it comes from, and use of a row follows it. Text written by
+the teacher is output of Muse Spark Open, used under its license (`LICENSE-MUSE-SPARK-OPEN.md`).
+
+| Source | Rows (all splits) | License |
+|---|---:|---|
+{% for s in licenses %}| {{ s.source }} | {{ "{:,}".format(s.rows) }} | {{ s.license }} |
+{% endfor %}
+## How it was built
+
+The code is the `kai-decider` folder of the submission's Halo repository.
+
+```bash
+python -m kai_decider.data.synth --kind <tool|routing|policy|typed|typed_text> --n <rows> --out sources/synth
+python -m kai_decider.data.build --synth sources/synth --public-typed <tasksource shards> \
+    --decision-index <Decision Index suite 0.3> --out v1
+python -m kai_decider.data.export --data v1 --print prints/{{ print_name }}.yaml --out export/{{ print_name }}
+python -m kai_decider.data.qa --data v1 --print prints/{{ print_name }}.yaml --export export/{{ print_name }}
+```
+
+The build and the export are deterministic: run again on the same inputs, they write the same bytes, which
+`lock.json` records.
+
+## Benchmark exposure
+
+{{ d.benchmark_exposure }}

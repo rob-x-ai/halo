@@ -1,8 +1,10 @@
-"""The cards of a print's two Hub repos (safetensors and GGUF), rendered from one dataset build, the print, its training
-config and the files the repo ships; the statements every card carries come from cards/disclosures.yaml.
+"""The cards of a print's two Hub repos (safetensors and GGUF) and of the dataset repo, rendered from one dataset build,
+the print, its training config and the files the repo ships; the statements every card carries come from
+cards/disclosures.yaml.
 
     python -m kai_decider.cards --data ../../data/v1 --print prints/kai-decider-30b-glimmer.yaml \
-        --config configs/halo/sft-kai-decider-30b-glimmer.yaml --seed 0 --model-dir <release> --gguf-dir <gguf release>
+        --config configs/halo/sft-kai-decider-30b-glimmer.yaml --model-dir <release> --gguf-dir <gguf release> \
+        [--dataset-dir <dataset release>]
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import jinja2
 import yaml
 
 from .data.common import read_rows
+from .data.teacher import DEFAULT_MODEL as TEACHER_MODEL
 from .prints import load_print
 from .sources import shared_sources_text
 
@@ -63,6 +66,24 @@ def _families(data: Path) -> tuple[int, list[dict]]:
     return len(rows), sorted(table, key=lambda t: -t["rows"])
 
 
+def _licenses(data: Path) -> list[dict]:
+    """One table row per source over all splits: its rows and its license, or, where the rows carry several (the
+    tasksource recasts keep each upstream dataset's), how many and the most common."""
+    by_source: dict[str, Counter] = defaultdict(Counter)
+    for split in ("train", "calib", "test"):
+        for r in read_rows(data / f"{split}.jsonl"):
+            by_source[r.source][r.license] += 1
+
+    def text(c: Counter) -> str:
+        if len(c) == 1:
+            return next(iter(c))
+        top = ", ".join(f"`{lic}`" for lic, _ in c.most_common(3))
+        return f"per row, from the upstream dataset ({len(c)} licenses; most rows {top})"
+
+    return sorted(({"source": s, "rows": sum(c.values()), "license": text(c)} for s, c in by_source.items()),
+                  key=lambda t: -t["rows"])
+
+
 def gguf_files(folder: Path) -> list[Path]:
     """The folder's GGUF files, largest first, without the `._*` AppleDouble files an exFAT volume writes beside them."""
     return sorted((p for p in folder.glob("*.gguf") if not p.name.startswith("._")), key=lambda p: -p.stat().st_size)
@@ -79,16 +100,28 @@ def _render(template: str, **values) -> str:
     return env.get_template(template).render(**values)
 
 
-def model_card(data: Path, print_path: Path, config: Path, seed: int, release: Path) -> str:
+def model_card(data: Path, print_path: Path, config: Path, release: Path) -> str:
     pc = load_print(print_path)
     train_rows, families = _families(data)
     split = json.loads((data / "lock.json").read_text())["files"]
     raw = yaml.safe_load(Path(print_path).read_text())
     return _render("model-card.jinja", d=disclosures(data), name=pc.name, repo=raw["output"]["hf_repo"],
+                   dataset=raw["output"]["hf_dataset"], gguf_repo=raw["output"]["hf_gguf_repo"],
                    base=pc.hub_id, revision=pc.revision, temperatures=_temperatures(release), train_rows=train_rows,
                    families=families, test_rows=split["test"]["rows"], calib_rows=split["calib"]["rows"],
-                   cfg=yaml.safe_load(config.read_text()), seed=seed, gpus=raw["halo"]["gpus"],
+                   cfg=yaml.safe_load(config.read_text()), gpus=raw["halo"]["gpus"],
                    gpu_type=raw["halo"]["gpu_type"])
+
+
+def dataset_card(data: Path, print_path: Path) -> str:
+    """The dataset repo's card: splits, families, sources and their licenses, how it was built, the disclosures."""
+    pc = load_print(print_path)
+    train_rows, families = _families(data)
+    split = json.loads((data / "lock.json").read_text())["files"]
+    raw = yaml.safe_load(Path(print_path).read_text())
+    return _render("dataset-card.jinja", d=disclosures(data), train_rows=train_rows, calib_rows=split["calib"]["rows"],
+                   test_rows=split["test"]["rows"], families=families, licenses=_licenses(data), teacher=TEACHER_MODEL,
+                   print_name=pc.name, model_repo=raw["output"]["hf_repo"])
 
 
 def gguf_card(data: Path, print_path: Path, release: Path, model_release: Path) -> str:
@@ -100,6 +133,7 @@ def gguf_card(data: Path, print_path: Path, release: Path, model_release: Path) 
     if not files:
         raise SystemExit(f"no GGUF in {release}")
     return _render("gguf-card.jinja", d=disclosures(data), name=pc.name, repo=raw["output"]["hf_repo"],
+                   gguf_repo=raw["output"]["hf_gguf_repo"],
                    base=pc.hub_id, temperatures=_temperatures(model_release), files=files, ollama=OLLAMA,
                    llama_cpp=LLAMA_CPP)
 
@@ -109,17 +143,19 @@ def main() -> None:
     ap.add_argument("--data", type=Path, required=True, help="the dataset build the print trained on")
     ap.add_argument("--print", dest="print_path", type=Path, required=True)
     ap.add_argument("--config", type=Path, required=True, help="the Halo training config")
-    ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--model-dir", type=Path, help="the safetensors release folder (with decision.json)")
     ap.add_argument("--gguf-dir", type=Path, help="the GGUF release folder (needs --model-dir for the temperatures)")
+    ap.add_argument("--dataset-dir", type=Path, help="the dataset release folder")
     a = ap.parse_args()
     if a.gguf_dir and not a.model_dir:
         ap.error("--gguf-dir needs --model-dir: the GGUFs carry the safetensors release's temperatures")
     if a.model_dir:
-        (a.model_dir / "README.md").write_text(model_card(a.data, a.print_path, a.config, a.seed, a.model_dir))
+        (a.model_dir / "README.md").write_text(model_card(a.data, a.print_path, a.config, a.model_dir))
     if a.gguf_dir:
         (a.gguf_dir / "README.md").write_text(gguf_card(a.data, a.print_path, a.gguf_dir, a.model_dir))
-    if not (a.model_dir or a.gguf_dir):
+    if a.dataset_dir:
+        (a.dataset_dir / "README.md").write_text(dataset_card(a.data, a.print_path))
+    if not (a.model_dir or a.gguf_dir or a.dataset_dir):
         print(json.dumps(disclosures(a.data), indent=1, ensure_ascii=False))
 
 
