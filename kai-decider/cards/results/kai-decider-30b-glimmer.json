@@ -57,6 +57,16 @@
    "more": "KL 0.664 · Brier 0.365 · ECE 0.044",
    "place": "no public board",
    "predictions": null
+  },
+  {
+   "name": "Decision Index",
+   "link": "https://github.com/apolinario/decision-index",
+   "set": "0.3 public suite, Q8_0 GGUF on llama.cpp b12973",
+   "items": "140,620 requests, 37 benchmarks",
+   "score": "public index 51.19",
+   "more": "raw 63.48 · per request on one RTX PRO 6000: median 79 ms, mean 279 ms, p80 299 ms",
+   "place": "submitted for review ([#599](https://github.com/apolinario/decision-index/pull/599)); results in [kai-decider-decision-index](https://huggingface.co/datasets/kroonen-ai/kai-decider-decision-index/tree/main/runs/kai-decider-30b-glimmer-Q8_0)",
+   "predictions": null
   }
  ]
 }
