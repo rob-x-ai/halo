@@ -21,6 +21,7 @@ class Print:
     dtype: str
     eval_template_kwargs: dict[str, Any]
     answer_prefill: str
+    turn_end: str  # the token that closes a model turn: generation stops there
     halo: dict[str, Any]
     output: dict[str, Any]
     raw: dict[str, Any] = field(repr=False, default_factory=dict)
@@ -46,6 +47,7 @@ def load_print(path: str | Path) -> Print:
         dtype=base.get("dtype", "bfloat16"),
         eval_template_kwargs=chat.get("eval_template_kwargs", {}) or {},
         answer_prefill=chat.get("answer_prefill", "") or "",
+        turn_end=chat.get("turn_end", "<|eot|>"),
         halo=raw["halo"],
         output=raw["output"],
         raw=raw,
