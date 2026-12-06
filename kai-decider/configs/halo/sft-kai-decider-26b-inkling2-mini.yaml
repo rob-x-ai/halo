@@ -1,0 +1,69 @@
+# KAI Decider, Inkling-2-Mini print: answer-only SFT with LoRA on Inkling-2-Mini, the Glimmer print's recipe.
+# Model knobs from Halo's examples/sft/inkling2/inkling2-mini-1gpu-lora.yaml; changes from it are marked "kai:".
+# Launch (inside the Halo image, from the root of the Halo checkout, one H200, EP1):
+#   CUDA_VISIBLE_DEVICES=0 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py <this config>
+
+# --- Model ---
+model_name_or_path: thinkingmachines/Inkling-2-Mini
+model_revision: fcd43a4241eb71e9f56f5f4d4bb125438cc613d9
+pad_token: "<|endoftext|>"            # the release's tokenizer names no pad (nor eos) token, and packed rows still pad the tail
+moe_balancing: none                   # the experts are frozen, so there is no routing to balance
+
+# --- Dataset ---
+dataset:
+- kroonen-ai/kai-decider-data:export-kai-decider-26b-inkling2-mini@train   # kai: the print's export (kai_decider.data.export), published in the dataset repo
+conversation_field: messages
+reasoning_effort_field: reasoning_effort   # kai: every row says "none", the template's level 0
+test_size: 0.01
+
+# --- Answer-only loss ---
+train_on_completions_only: true       # kai
+train_on_last_assistant_only: true    # kai: the one answer turn ("<|content_text|>X<|end_message|><|content_model_end_sampling|>")
+assistant_message_template: "<|message_model|>"
+
+# --- LoRA (the text tower's attention, every expert frozen) ---
+use_peft: true
+lora_r: 64                            # kai: the Glimmer print's rank and alpha
+lora_alpha: 128
+lora_dropout: 0.0
+lora_target_modules: '.*language_model\.layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj|relative_position_bias|o_proj)\.linear'
+
+# --- Training ---
+per_device_train_batch_size: 1        # one packed 8k sequence
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8        # kai: 8 x 8,192 tokens per optimizer step, the Glimmer print's 8 GPUs x 8,192
+num_train_epochs: 1.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: true                 # the recipe's: reentrant checkpointing over the looped layers
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 0.05                    # kai: a float below 1 is a ratio of total steps
+max_grad_norm: 1.0                    # kai
+weight_decay: 0.0
+seed: 0
+
+# --- Sequence Length & Packing ---
+max_length: 8192
+packing: true                         # each document kept apart by inkling2_relative_flex and the convolution patches
+
+# --- Output ---
+output_dir: /checkpoints/kai-decider-26b-inkling2-mini
+eval_strategy: steps
+eval_steps: 100
+save_strategy: steps
+save_steps: 100
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 4
+
+# --- Tokens & chat template ---
+chat_template: kai-decider/configs/halo/inkling2-mini.jinja   # kai: the hub template, unchanged
+force_chat_template: true

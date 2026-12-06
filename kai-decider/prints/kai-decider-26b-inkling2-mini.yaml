@@ -1,0 +1,38 @@
+# KAI Decider print: Inkling-2-Mini (26.4B MoE, layers 6-17 looped three times). The only file that is specific to
+# this base model.
+name: kai-decider-26b-inkling2-mini
+track: ft-inkling
+
+base:
+  hub_id: thinkingmachines/Inkling-2-Mini
+  revision: fcd43a4241eb71e9f56f5f4d4bb125438cc613d9
+  # from_pretrained dequantizes the release's NVFP4/MXFP8 experts to bf16: a 52.8 GB model
+  auto_class: AutoModelForImageTextToText
+  dtype: bfloat16
+  # the hub repo ships no LICENSE or USAGE_POLICY.md (its card: apache-2.0): a release ships the Apache-2.0 text
+  notices: []
+
+chat:
+  # The hub template opens each conversation with a "Thinking effort level" system turn (0.9 unless reasoning_effort
+  # says otherwise) and writes no generation prompt. Eval renders at effort "none" (level 0) and opens the model's
+  # text turn itself; training renders the same template (configs/halo/inkling2-mini.jinja, the hub file unchanged)
+  # with each row's reasoning_effort column (tests/test_render_parity.py holds them together).
+  eval_template_kwargs: {reasoning_effort: "none"}
+  answer_prefill: "<|message_model|><|content_text|>"
+  turn_end: "<|content_model_end_sampling|>"
+
+halo:
+  base_recipe: examples/sft/inkling2/inkling2-mini-1gpu-lora.yaml
+  chat_template: kai-decider/configs/halo/inkling2-mini.jinja
+  assistant_message_template: "<|message_model|>"
+  # per-row columns the Halo config reads
+  row_columns: {reasoning_effort: "none"}
+  reasoning_effort_field: reasoning_effort
+  lora_target_modules: '.*language_model\.layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj|relative_position_bias|o_proj)\.linear'
+  gpus: 1
+  gpu_type: H200
+
+output:
+  hf_repo: kroonen-ai/kai-decider-26b-inkling2-mini
+  hf_gguf_repo: rob-x-ai/kai-decider-26b-inkling2-mini-GGUF   # beside the other prints' GGUFs
+  hf_dataset: kroonen-ai/kai-decider-data   # the dataset every print trains on
