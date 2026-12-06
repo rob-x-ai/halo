@@ -10,7 +10,7 @@ use_liger_kernel: false               # the family's Liger spec fuses only the l
 
 # --- Dataset ---
 dataset:
-- /data/export/train.jsonl            # kai: kai_decider.data.export of the locked train split for this print
+- kroonen-ai/kai-decider-data:export-kai-decider-30b-glimmer@train   # kai: the print's export (kai_decider.data.export), published in the dataset repo
 conversation_field: messages
 reasoning_effort_field: reasoning_effort   # kai: every row says low; Glimmer has no reasoning-off level
 test_size: 0.01

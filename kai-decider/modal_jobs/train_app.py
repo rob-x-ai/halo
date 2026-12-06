@@ -1,8 +1,8 @@
 """Trains a print on Modal with Halo, from the competition-branch checkout (Muse support is not in the 1.3.0 image's Halo).
 
-    # export the locked train split for the print first:
-    python -m kai_decider.data.export --data ../../data/v1 --print prints/kai-decider-30b-glimmer.yaml --out ../../data/export/v1-glimmer
-    KAI_EXPORT=../../data/export/v1-glimmer modal run --detach modal_jobs/train_app.py::train --run v1
+    # the config reads the print's export from the dataset repo (kroonen-ai/kai-decider-data:export-<print>@train),
+    # the file `python -m kai_decider.data.export --data ../../data/v1 --print <print> --out <dir>` writes
+    KAI_TRAIN_CONFIG=configs/halo/sft-kai-decider-30b-glimmer.yaml modal run --detach modal_jobs/train_app.py::train --run v1-s0
     modal run --detach modal_jobs/train_app.py::smoke                      # 20 steps on one GPU, to check the stack
     modal run --detach modal_jobs/train_app.py::merge --run v1             # adapter -> standalone checkpoint on the volume
 
@@ -53,7 +53,8 @@ image = (
 for sub in ("halo", "scripts", "jinja-templates", "examples", "launcher-configs"):
     image = image.add_local_dir(HALO / sub, f"/halo/{sub}", ignore=IGNORE)
 image = image.add_local_dir(REPO / "configs", "/kai/configs", ignore=IGNORE)
-if EXPORT.exists():
+image = image.add_local_dir(REPO / "configs", "/halo/kai-decider/configs", ignore=IGNORE)  # the paths configs name
+if EXPORT.exists():  # a local export, for a config that names /data/export/train.jsonl
     image = image.add_local_dir(EXPORT, "/data/export", ignore=IGNORE)
 
 
@@ -94,7 +95,7 @@ def _launch(cmd: list[str], log: str) -> int:
 
 @app.function(image=image, gpu=f"B200:{GPUS}", volumes={"/mnt/kai": vol}, timeout=12 * 3600)
 def train(run: str, extra: str = "") -> int:
-    """Trains the config on the print's export (/data/export/train.jsonl). `extra` is space-separated CLI overrides,
+    """Trains the config on the print's export (its `dataset:` entry). `extra` is space-separated CLI overrides,
     e.g. "--learning_rate=5e-5"."""
     cmd = ["torchrun", f"--nproc_per_node={GPUS}", "scripts/training/sft.py", f"/kai/{CONFIG}",
            f"--output_dir=/mnt/kai/checkpoints/{run}", *extra.split()]
