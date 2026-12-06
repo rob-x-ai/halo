@@ -9,6 +9,7 @@ base:
   # from_pretrained dequantizes the release's NVFP4/MXFP8 experts to bf16: a 52.8 GB model
   auto_class: AutoModelForImageTextToText
   dtype: bfloat16
+  attn_implementation: inkling2_relative_flex  # Halo's kernel: transformers runs this model on eager attention only
   # the hub repo ships no LICENSE or USAGE_POLICY.md (its card: apache-2.0): a release ships the Apache-2.0 text
   notices: []
 

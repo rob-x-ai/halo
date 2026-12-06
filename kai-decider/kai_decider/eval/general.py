@@ -45,8 +45,7 @@ class Generator:
 
         self.torch, self.p, self.device = torch, pc, device
         self.tok = transformers.AutoTokenizer.from_pretrained(model_id)
-        self.model = getattr(transformers, pc.auto_class).from_pretrained(
-            model_id, dtype=getattr(torch, pc.dtype), device_map=device)
+        self.model = getattr(transformers, pc.auto_class).from_pretrained(model_id, device_map=device, **pc.load_kwargs())
         self.model.eval()
         self.pad = self.tok.pad_token_id if self.tok.pad_token_id is not None else 0
         end = self.tok.convert_tokens_to_ids(pc.turn_end)
