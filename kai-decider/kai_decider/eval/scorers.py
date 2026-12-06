@@ -226,12 +226,18 @@ class PipelineScorer:
 
     returns = "probs"
 
-    def __init__(self, model_id: str, device: str = "cuda"):
+    def __init__(self, model_id: str, auto_class: str | None = None, device: str = "cuda"):
+        """`auto_class` loads the model with that class and hands the pipeline the model, as a user must where
+        transformers maps the model type to a decision head the checkpoint does not ship (gemma4: JevForDecision)."""
         import torch
         import transformers
 
         self.over_window: list[str] = []
-        self.pipe = transformers.pipeline("decision", model=model_id, dtype=torch.bfloat16, device_map=device)
+        if auto_class:
+            model = getattr(transformers, auto_class).from_pretrained(model_id, dtype=torch.bfloat16, device_map=device)
+            self.pipe = transformers.pipeline("decision", model=model, tokenizer=model_id)
+        else:
+            self.pipe = transformers.pipeline("decision", model=model_id, dtype=torch.bfloat16, device_map=device)
 
     def _one(self, row: Row, seed: int) -> np.ndarray:
         req, perm = _request(row, seed)

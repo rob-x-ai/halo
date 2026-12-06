@@ -304,7 +304,7 @@ def main() -> None:
         scorer = scorers.HFCausalScorer(a.model, pc)
         t = read_temperature(a.model, a.temperature)
     else:
-        scorer = {"pipeline": lambda: scorers.PipelineScorer(a.model), "http": lambda: scorers.SystemOneHTTPScorer(a.url, a.model),
+        scorer = {"pipeline": lambda: scorers.PipelineScorer(a.model, pc.auto_class), "http": lambda: scorers.SystemOneHTTPScorer(a.url, a.model),
                   "strands": lambda: scorers.StrandsScorer(a.model), "pplx": lambda: scorers.PplxScorer(a.model)}[a.scorer]()
         t = None
     t0 = time.time()
