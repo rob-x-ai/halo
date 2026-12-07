@@ -1,0 +1,64 @@
+{
+ "_about": "Generated from the saved eval results of inkling2-mini-s0, scored in the public Halo image (halo:hopper-1.3.0, one H200) (held-out: v1-inkling2-mini-s0.json; System One: so-<bench>-inkling2-mini-s0.json, rescored with each benchmark's own scorer in rescored/inkling2-mini-s0.json). Places are where each score falls in the benchmark's published table, read on the date below. Every figure is rounded against us: accuracies down, error measures up.",
+ "boards_read": "2026-12-06",
+ "held_out": {
+  "rows": 6726,
+  "decision_score": 81.7,
+  "micro_accuracy": 86.0,
+  "ece": 0.0076,
+  "note": "Scored with the eval command in the public Halo image (halo:hopper-1.3.0, one H200). transformers runs Inkling 2 on eager attention only, whose score plane does not fit the longest test rows (24,766 tokens), so the eval loads the model with Halo's `inkling2_relative_flex` attention, the kernel it trained with (`attn_implementation` in the print)."
+ },
+ "public": [
+  {
+   "name": "Typed Decisions",
+   "link": "https://huggingface.co/datasets/LocalLLaMA/typed-decisions",
+   "set": "test, zero-shot",
+   "items": "2,000 decisions",
+   "score": "accuracy 0.717",
+   "more": "KL 0.364 · Brier 0.146 · ECE 0.045",
+   "place": "22 of 48",
+   "predictions": "eval/typed-decisions/predictions.jsonl"
+  },
+  {
+   "name": "OpenDecisions",
+   "link": "https://huggingface.co/datasets/jgeuter/OpenDecisions",
+   "set": "1.0.1",
+   "items": "2,352",
+   "score": "Capability 75.3",
+   "more": "Intelligence 67.4 · Calibration 83.1 · TVD 0.256",
+   "place": "16 of 26",
+   "predictions": "eval/opendecisions/predictions.jsonl"
+  },
+  {
+   "name": "DecisionPivot",
+   "link": "https://huggingface.co/datasets/startlux-models/DecisionPivot",
+   "set": "v1.1, core track",
+   "items": "7,800",
+   "score": "pair accuracy 28.6",
+   "more": "accuracy 61.7 · level-3 pair 13.6 · auto at 5% 15.7 · calibration error 13.3",
+   "place": "14 of 28",
+   "predictions": "eval/decisionpivot/"
+  },
+  {
+   "name": "JevBench",
+   "link": "https://github.com/fstandhartinger/jevbench",
+   "set": "public tiers",
+   "items": "231",
+   "score": "accuracy 86.1%",
+   "more": "KL 0.395 · Brier 0.207 · ECE 0.070",
+   "place": "none: its board ranks a sealed test set",
+   "predictions": null
+  },
+  {
+   "name": "BEV",
+   "link": "https://huggingface.co/datasets/avbiswas/bev-decision",
+   "set": "sample",
+   "items": "4,000",
+   "score": "accuracy 71.3%",
+   "more": "KL 0.677 · Brier 0.378 · ECE 0.030",
+   "place": "no public board",
+   "predictions": null
+  }
+ ],
+ "gguf_parity": "Checked with Ollama v0.40.21 on the Q8_0 file against transformers' `pipeline(\"decision\")` on the bf16 weights, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.003 and 0.009). On 200 Typed Decisions questions, whose states are long agent traces, it agrees on 94% (mean gap 0.035, largest 0.19) with the same accuracy (0.675 against 0.670): the GGUF drifts further from the bf16 model on long inputs than our other prints' files do."
+}

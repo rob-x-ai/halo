@@ -30,7 +30,9 @@ it on `POST /v1/systemone` with no Modelfile.
 |---|---|---:|
 {% for f in files %}| `{{ f.name }}` | {{ f.quant }} | {{ f.size }} |
 {% endfor %}
-## Ollama
+{% if parity %}{{ parity }}
+
+{% endif %}## Ollama
 
 ```bash
 ollama pull hf.co/{{ gguf_repo }}:Q4_K_M

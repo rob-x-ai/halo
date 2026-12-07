@@ -140,10 +140,12 @@ def gguf_card(data: Path, print_path: Path, release: Path, model_release: Path) 
              for p in gguf_files(release)]
     if not files:
         raise SystemExit(f"no GGUF in {release}")
+    results = CARDS / "results" / f"{pc.name}.json"
+    parity = json.loads(results.read_text()).get("gguf_parity") if results.exists() else None
     return _render("gguf-card.jinja", d=disclosures(data), name=pc.name, repo=raw["output"]["hf_repo"],
                    gguf_repo=raw["output"]["hf_gguf_repo"],
                    base=pc.hub_id, temperatures=_temperatures(model_release), files=files, ollama=OLLAMA,
-                   llama_cpp=LLAMA_CPP, usage_policy="USAGE_POLICY.md" in pc.notices)
+                   llama_cpp=LLAMA_CPP, usage_policy="USAGE_POLICY.md" in pc.notices, parity=parity)
 
 
 def main() -> None:
