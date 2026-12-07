@@ -78,9 +78,9 @@ group (rows built from one item stay in one split), with scenario kinds and inte
 ## Training
 
 Supervised fine-tuning with the loss on the answer turn only: LoRA r {{ cfg.lora_r }}, alpha {{ cfg.lora_alpha }} on the
-attention and MLP projections, {{ cfg.num_train_epochs | int }} epoch at learning rate {{ cfg.learning_rate }}
+attention{% if "mlp" in cfg.lora_target_modules %} and MLP{% endif %} projections, {{ cfg.num_train_epochs | int }} epoch at learning rate {{ cfg.learning_rate }}
 ({{ cfg.lr_scheduler_type }}), packed {{ "{:,}".format(cfg.max_length) }}-token sequences, gradient clipping at
-{{ cfg.max_grad_norm }}, on {{ gpus }} {{ gpu_type }} GPUs; the adapter is merged into the base weights.
+{{ cfg.max_grad_norm }}, on {{ gpus }} {{ gpu_type }} GPU{% if gpus > 1 %}s{% endif %}; the adapter is merged into the base weights.
 
 {% if results %}## Results
 
