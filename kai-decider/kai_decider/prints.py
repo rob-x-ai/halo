@@ -31,6 +31,20 @@ class Print:
     load_model_first: bool = False
     # the base model's notice files its releases copy from the hub repo
     notices: tuple[str, ...] = ("LICENSE", "USAGE_POLICY.md")
+    # where the hub repo keeps a tokenizer transformers loads without remote code (Qwen4: tokenizer-compat)
+    tokenizer_subfolder: str | None = None
+    # load through Halo's family patches and finalization, as its trainer does (Qwen4's n-gram table stays in host
+    # memory, its sparse attention runs on Halo's kernels); needs Halo on the path
+    halo_load: bool = False
+
+    def load_tokenizer(self, model_id: str | None = None, revision: str | None = None):
+        """The base model's tokenizer, or a model directory's own (a merged print keeps it at its root)."""
+        from transformers import AutoTokenizer
+
+        if model_id is None or model_id == self.hub_id:
+            return AutoTokenizer.from_pretrained(self.hub_id, revision=revision or self.revision,
+                                                 subfolder=self.tokenizer_subfolder or "")
+        return AutoTokenizer.from_pretrained(model_id, revision=revision)
 
     def load_kwargs(self) -> dict[str, Any]:
         """from_pretrained's dtype and attention implementation for this print. Inkling 2's transformers modeling runs
@@ -72,4 +86,6 @@ def load_print(path: str | Path) -> Print:
         raw=raw,
         load_model_first=bool(base.get("load_model_first", False)),
         notices=tuple(base.get("notices", ("LICENSE", "USAGE_POLICY.md"))),
+        tokenizer_subfolder=base.get("tokenizer_subfolder"),
+        halo_load=bool(base.get("halo_load", False)),
     )

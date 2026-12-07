@@ -12,7 +12,6 @@ import random
 from pathlib import Path
 
 import pytest
-from transformers import AutoTokenizer
 
 from kai_decider.data.common import read_rows
 from kai_decider.decision_files import chat_frame
@@ -29,7 +28,7 @@ DATA = ROOT.parents[1] / "data"
 @pytest.mark.parametrize("print_path", PRINTS, ids=lambda p: p.stem)
 def test_training_text_is_serving_prompt_plus_letter(print_path):
     pc = load_print(print_path)
-    tok = AutoTokenizer.from_pretrained(pc.hub_id, revision=pc.revision)
+    tok = pc.load_tokenizer()
     halo_template = (HALO / pc.halo["chat_template"]).read_text()
     cols = pc.halo.get("row_columns", {}) or {}
     prefix, suffix = chat_frame(pc, tok)

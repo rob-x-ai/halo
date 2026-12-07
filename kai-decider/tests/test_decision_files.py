@@ -12,7 +12,6 @@ import random
 from pathlib import Path
 
 import pytest
-from transformers import AutoTokenizer
 from transformers.decision import DecisionConfig
 from transformers.decision.template_utils import prepare_inputs
 from transformers.utils.chat_template_utils import _compile_jinja_template
@@ -56,7 +55,7 @@ HAND_MADE = [
 @pytest.fixture(scope="module", params=PRINTS, ids=lambda p: p.stem)
 def print_and_tok(request):
     pc = load_print(request.param)
-    return pc, AutoTokenizer.from_pretrained(pc.hub_id, revision=pc.revision)
+    return pc, pc.load_tokenizer()
 
 
 def _rows(request: dict) -> list[Row]:

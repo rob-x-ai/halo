@@ -1,0 +1,44 @@
+# KAI Decider print: Qwen4-35B-A3B (MoE, 256 experts top-8; linear and sparse attention; a hashed n-gram embedding
+# table in its second layer). The only file that is specific to this base model.
+name: kai-decider-35b-qwen4
+track: ft-hf
+
+base:
+  hub_id: Qwen/Qwen4-35B-A3B
+  revision: e45bb9529f2e6c3f4c2c91984926a3e1619f296d
+  # the repo's root tokenizer is remote code over tiktoken; tokenizer-compat/ is the same vocabulary as a standard one
+  tokenizer_subfolder: tokenizer-compat
+  # Qwen4MoeForConditionalGeneration is the composite: it loads whole, text rows never reach the vision tower
+  auto_class: AutoModelForImageTextToText
+  # transformers has no decision head for qwen4_moe: load the model with auto_class and hand it over
+  load_model_first: true
+  # Halo's Qwen3.8-Flash-Next family (qwen4_exp) is this architecture: under it the 41 GB n-gram table stays in host
+  # memory and the sparse attention runs on Halo's kernels (the whole model, 114 GB, exceeds one 96 GB GPU). Halo's
+  # transformers names it qwen4_exp, so the evals load a copy of the checkpoint whose config names that type
+  halo_load: true
+  attn_implementation: sdpa   # the class declares no flash support; Halo's QSA kernel runs under it
+  dtype: bfloat16
+  # the hub repo ships its Apache-2.0 LICENSE and no usage policy
+  notices: [LICENSE]
+
+chat:
+  # Eval renders with the tokenizer's own (compat) template, thinking off: a "Reasoning effort is set to off." system
+  # turn, and the generation prompt ends on an empty <think></think>. Training renders with
+  # configs/halo/qwen4-decision.jinja, the same template with thinking held off (tests/test_render_parity.py).
+  eval_template_kwargs: {enable_thinking: false}
+  answer_prefill: ""
+  turn_end: "<|im_end|>"
+
+halo:
+  base_recipe: examples/sft/qwen4_exp/qwen3.8-flash-next-ep8-lora.yaml
+  chat_template: kai-decider/configs/halo/qwen4-decision.jinja
+  assistant_message_template: "<|im_start|>assistant\n"
+  row_columns: {}
+  lora_target_modules: '.*layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|linear_attn\.(in_proj_qkv|in_proj_z|in_proj_a|in_proj_b|out_proj))'
+  gpus: 1
+  gpu_type: RTX PRO 6000
+
+output:
+  hf_repo: kroonen-ai/kai-decider-35b-qwen4
+  hf_gguf_repo: rob-x-ai/kai-decider-35b-qwen4-GGUF
+  hf_dataset: kroonen-ai/kai-decider-data   # the dataset every print trains on

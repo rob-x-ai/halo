@@ -28,9 +28,19 @@ class HFCausalScorer:
 
         self.torch = torch
         self.p = print_cfg
-        self.tok = transformers.AutoTokenizer.from_pretrained(model_id, revision=revision)
+        self.tok = print_cfg.load_tokenizer(model_id, revision)
         cls = getattr(transformers, print_cfg.auto_class)
-        self.model = cls.from_pretrained(model_id, revision=revision, device_map=device, **print_cfg.load_kwargs())
+        kw = print_cfg.load_kwargs()
+        if print_cfg.halo_load:
+            from halo.model_loading.finalization import finalize_loaded_model
+            from halo.model_loading.model_preparation import apply_family_patches
+
+            # the patches stamp the config the model builds on, so the load must take this one
+            kw["config"] = transformers.AutoConfig.from_pretrained(model_id, revision=revision)
+            kw["attn_implementation"] = apply_family_patches(kw["config"], kw.get("attn_implementation"))
+        self.model = cls.from_pretrained(model_id, revision=revision, device_map=device, **kw)
+        if print_cfg.halo_load:
+            finalize_loaded_model(self.model, weights_dir=model_id)
         self.model.eval()
         self.device = device
         self.budget = max_tokens_per_batch
