@@ -23,18 +23,18 @@ schema: 1
 #   optimization    opt-<model>   make Halo train that model faster or with less memory
 #   post-training   ft-<model>    post-train that model with Halo so it gets better at something useful
 # The models: gpt-oss, gemma, mistral, inkling, nemotron, hf, meta.
-track: "ft-gemma"
+track: "ft-inkling"
 
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: [modal, baseten, white-circle]
+partner_tracks: [baseten, white-circle]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "KAI Decider on Gemma 4 31B: calibrated typed decisions from one forward pass"
+title: "KAI Decider on Inkling 2 Mini: calibrated typed decisions from one forward pass"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "Gemma 4 31B fine-tuned with Halo SFT (LoRA, answer-only loss) into a decision model: it reads a state and typed questions (choice, noul, score) and returns a calibrated probability for every option from the next-token distribution over the option labels, writing no text. Same data and recipe as our ft-meta print (kai-decider-30b-glimmer); the print is one YAML file (kai-decider/prints/kai-decider-31b-gemma4.yaml) plus its Halo config. Released as bf16 safetensors with decision files for transformers pipeline(decision) and as GGUF for llama.cpp and Ollama /v1/systemone."
+description: "Inkling 2 Mini fine-tuned with Halo SFT (LoRA on the attention projections, answer-only loss, one H200) into a decision model: it reads a state and typed questions (choice, noul, score) and returns a calibrated probability for every option from the next-token distribution over the option labels, writing no text. Same data and recipe as our ft-meta and ft-gemma prints; the print is one YAML file (kai-decider/prints/kai-decider-26b-inkling2-mini.yaml) plus its Halo config. The eval loads the model with Halo's inkling2_relative_flex attention, the kernel it trained with, since transformers runs Inkling 2 on eager attention only and the longest test rows do not fit it. Released as bf16 safetensors with decision files for transformers pipeline(decision) and as GGUF for llama.cpp and Ollama /v1/systemone."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +54,11 @@ base_commit: "b33183caa566f75af85d7d9d71b53f28ac91bd47"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: "cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-31b-gemma4.yaml --model kroonen-ai/kai-decider-31b-gemma4 --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json"       # ONE command that reproduces your result
-  config: "kai-decider/configs/halo/sft-kai-decider-31b-gemma4.yaml"        # path of the configuration it uses, if any
+  command: "cd kai-decider && PYTHONPATH=.. python -m kai_decider.eval.run --print prints/kai-decider-26b-inkling2-mini.yaml --model kroonen-ai/kai-decider-26b-inkling2-mini --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json"       # ONE command that reproduces your result
+  config: "kai-decider/configs/halo/sft-kai-decider-26b-inkling2-mini.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "H200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: 11     # how long the command takes on that hardware
+  minutes: 10     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -70,16 +70,16 @@ run:
 result:
   metric: "decision score on the held-out test set"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "points, 0 to 100"
-  baseline: 78.89    # headline number WITHOUT your change (base commit, or the base model)
-  value: 84.01       # the same WITH it
+  baseline: 73.16    # headline number WITHOUT your change (base commit, or the base model)
+  value: 81.70       # the same WITH it
   repeats: 1     # how many times you measured each side. At least 3.
   seed: 0
-  conditions: "6,726 held-out test rows of kroonen-ai/kai-decider-data, split by group; per-type temperatures fitted on its 1,886 calibration rows; bf16, one forward pass per question, transformers 5.24.1 on one H200"    # anything else that fixes the measurement: batch size, context length, sampling settings
+  conditions: "6,726 held-out test rows of kroonen-ai/kai-decider-data, split by group; per-type temperatures fitted on its 1,886 calibration rows; bf16, one forward pass per question, transformers 5.24.1 with Halo's inkling2_relative_flex attention, in the public Halo image (halo:hopper-1.3.0) on one H200"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: [{label: "held-out micro accuracy, %", baseline: 83.59, value: 88.26}, {label: "held-out ECE (lower is better)", baseline: 0.05339, value: 0.0106}, {label: "Typed Decisions test, accuracy", baseline: 0.742, value: 0.732}, {label: "Typed Decisions test, KL from gold (lower is better)", baseline: 0.325, value: 0.522}, {label: "OpenDecisions 1.0.1, Capability", baseline: 75.04, value: 82.52}, {label: "DecisionPivot v1.1 core, pair accuracy", baseline: 28.6, value: 47.2}, {label: "JevBench public tiers (231), accuracy %", baseline: 86.15, value: 89.17}, {label: "BEV sample (4,000), accuracy %", baseline: 73.75, value: 76.3}]        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points: [{label: "held-out micro accuracy, %", baseline: 77.82, value: 86.09}, {label: "held-out ECE (lower is better)", baseline: 0.0217, value: 0.0076}, {label: "Typed Decisions test, accuracy", baseline: 0.673, value: 0.717}, {label: "Typed Decisions test, KL from gold (lower is better)", baseline: 3.502, value: 0.364}, {label: "OpenDecisions 1.0.1, Capability", baseline: 68.43, value: 75.32}, {label: "DecisionPivot v1.1 core, pair accuracy", baseline: 14.7, value: 28.6}, {label: "JevBench public tiers (231), accuracy %", baseline: 83.12, value: 86.14}, {label: "BEV sample (4,000), accuracy %", baseline: 63.7, value: 71.3}]        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -102,14 +102,14 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: "kroonen-ai/kai-decider-31b-gemma4"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "kroonen-ai/kai-decider-26b-inkling2-mini"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: "kai-decider/configs/halo/sft-kai-decider-31b-gemma4.yaml"            # path of the Halo config you trained with
-  command: "whitehalo launch sft kai-decider/configs/halo/sft-kai-decider-31b-gemma4.yaml -n 8 -- --report_to=none"           # the training command you ran. Its seed goes in result.seed.
+  recipe: "kai-decider/configs/halo/sft-kai-decider-26b-inkling2-mini.yaml"            # path of the Halo config you trained with
+  command: "whitehalo launch sft kai-decider/configs/halo/sft-kai-decider-26b-inkling2-mini.yaml -n 1 -- --report_to=none"           # the training command you ran. Its seed goes in result.seed.
   dataset: "kroonen-ai/kai-decider-data"           # where your FULL training dataset is, on HuggingFace
   dataset_code: "kai-decider/kai_decider/data"      # path of the code that generated it
   generated_with: ["baseten: meta-models/muse-spark-open"]    # models that generated the data, each as "<service>: <model>"
-  eval_command: "cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-31b-gemma4.yaml --model kroonen-ai/kai-decider-31b-gemma4 --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_command: "cd kai-decider && PYTHONPATH=.. python -m kai_decider.eval.run --print prints/kai-decider-26b-inkling2-mini.yaml --model kroonen-ai/kai-decider-26b-inkling2-mini --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "kroonen-ai/kai-decider-data (data/test.jsonl, temperatures fitted on data/calib.jsonl)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
@@ -120,8 +120,8 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: "Modal: training (8x B200), merge, GGUF build and the GGUF parity check. Baseten: the Muse Spark Open Model API wrote and filtered the text of the synthetic scenarios. White Circle: its policy engine as a baseline on the policy-verdict family (kai-decider/kai_decider/eval/whitecircle.py)."          # which partner platforms you used, and for what
-  url: "https://huggingface.co/spaces/rob-x-ai/kai-decider-gemma4"           # where to look at what you built, for example a demo
+  used: "Baseten: the Muse Spark Open Model API wrote and filtered the text of the synthetic scenarios. White Circle: its policy engine as a baseline on the policy-verdict family (kai-decider/kai_decider/eval/whitecircle.py). Training, merge, evals and the GGUF build of this print ran on Hugging Face Jobs (one H200), which is not a partner platform."          # which partner platforms you used, and for what
+  url: "https://huggingface.co/spaces/rob-x-ai/kai-decider-inkling2-mini"           # where to look at what you built, for example a demo
   video: ""
 
 # ------------------------------------------------------------------------------------------------------------
@@ -157,9 +157,9 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
 agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "result.baseline is google/gemma-4-31B-it at revision 842da37, scored with the same eval command (no --model), with its own temperatures fitted on the calibration rows. The public benchmark points are each scored with the benchmark's own scorer, base and fine-tune alike. The held-out set is in-distribution for the fine-tuned model. Training ran through kai-decider/modal_jobs/train_app.py on Modal (8x B200), which runs the same sft.py launch from the checkout's root in the Halo image; the config's dataset entry is the print's export in kroonen-ai/kai-decider-data (export-kai-decider-31b-gemma4), the same file it trained on, by SHA-256. The eval command run again in the public Halo image (halo:hopper-1.3.0, one H200, no token, 11 minutes with the model download) gives decision score 84.17, micro accuracy 88.269 and ECE 0.0091: 50 of the 6,726 test rows sit on a near-tie in the bf16 logits and flip between that image and ours, so value and each point are the less favourable of the two runs."           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+notes: "result.baseline is thinkingmachines/Inkling-2-Mini at revision fcd43a4, scored with the same eval command (no --model), with its own temperatures fitted on the calibration rows. The public benchmark points are each scored with the benchmark's own scorer, base and fine-tune alike. The held-out set is in-distribution for the fine-tuned model. Training ran on Hugging Face Jobs, one H200, in the public Halo image (halo:hopper-1.3.0) from this checkout: the same sft.py launch, 760 steps in 4 h 53 min; the final checkpoint is the one merged and released. The config's dataset entry is the print's export in kroonen-ai/kai-decider-data (export-kai-decider-26b-inkling2-mini). transformers 5.24.1 runs Inkling 2 on eager attention only, whose score plane does not fit the longest test rows (24,766 tokens), so the print names Halo's inkling2_relative_flex attention and the eval command puts this checkout's Halo on the path (PYTHONPATH=..). Every figure comes from runs in the public Halo image and is rounded against us: the fine-tune's accuracies down and error measures up, the base model's the other way."           # free form: anything else the judges should know
+limitations: "The held-out set is in-distribution for the fine-tuned model. This print scores below our Gemma 4 31B print on the held-out set and on every public benchmark, below our Muse Glimmer 30B print on the held-out set and on BEV, and well below the strongest published decision models: DecisionPivot core pair accuracy 28.6, Typed Decisions 22nd of 48. The Q8_0 GGUF drifts further from the bf16 model on long inputs than our other prints' files (Typed Decisions: top option agrees on 94% of 200 questions, mean probability gap 0.035, same accuracy)."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
-extra: {model: "google/gemma-4-31B-it"}  # for example {model: "openai/gpt-oss-20b", reference_row: "gpt-oss-20b-sft-ep8"}
+extra: {model: "thinkingmachines/Inkling-2-Mini"}  # for example {model: "openai/gpt-oss-20b", reference_row: "gpt-oss-20b-sft-ep8"}

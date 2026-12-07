@@ -5,59 +5,61 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## Track
 
-- Track: ft-gemma
-- Model: google/gemma-4-31B-it
+- Track: ft-inkling
+- Model: thinkingmachines/Inkling-2-Mini
 - Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
 - Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: modal, baseten, white-circle
+- Best-use tracks: baseten, white-circle
 - Team lead: @rob-x-ai
-- Branch of the public fork that holds the final code: ft-gemma
+- Branch of the public fork that holds the final code: ft-inkling
 
 ## What changed and why
 
-Gemma 4 31B, fine-tuned with Halo's SFT trainer (LoRA, loss on the answer turn only) into a decision model,
-`kroonen-ai/kai-decider-31b-gemma4`. It reads a state (text or JSON) and typed questions (`choice`, `noul`, `score`) and
-returns a calibrated probability for every option, from the next-token distribution over the option labels; it writes
-no text. It is the second print of one factory: the data (`kroonen-ai/kai-decider-data`), recipe and eval are the ones
-of our ft-meta entry, and the base model is one YAML file (`kai-decider/prints/kai-decider-31b-gemma4.yaml`) plus its
-Halo config. Every label comes from gold data or construction; the teacher (Muse Spark Open on Baseten) only writes
-and filters scenario text.
+Inkling 2 Mini, fine-tuned with Halo's SFT trainer (LoRA on the attention projections, loss on the answer turn only,
+one H200) into a decision model, `kroonen-ai/kai-decider-26b-inkling2-mini`. It reads a state (text or JSON) and typed
+questions (`choice`, `noul`, `score`) and returns a calibrated probability for every option, from the next-token
+distribution over the option labels; it writes no text. It is the third print of one factory: the data
+(`kroonen-ai/kai-decider-data`), recipe and eval are the ones of our ft-meta and ft-gemma entries, and the base model is
+one YAML file (`kai-decider/prints/kai-decider-26b-inkling2-mini.yaml`) plus its Halo config. Every label comes from
+gold data or construction; the teacher (Muse Spark Open on Baseten) only writes and filters scenario text.
+
+transformers 5.24.1 runs Inkling 2 on eager attention only, and its score plane does not fit the longest test rows
+(24,766 tokens). So the print names Halo's `inkling2_relative_flex` attention, the kernel it trained with, and the eval
+command puts this checkout's Halo on the path.
 
 ## Result
 
-Decision score on the held-out test set: 78.89 for the base model (google/gemma-4-31B-it), 84.01 fine-tuned, in
-points from 0 to 100; seed 0, one run each, bf16 on one H200. The 6,726 test rows are split by group from the
-training rows; each model's per-type temperatures are fitted on the 1,886 calibration rows.
+Decision score on the held-out test set: 73.16 for the base model (thinkingmachines/Inkling-2-Mini), 81.70
+fine-tuned, in points from 0 to 100; seed 0, one run each, bf16 on one H200 in the public Halo image. The 6,726 test
+rows are split by group from the training rows; each model's per-type temperatures are fitted on the 1,886 calibration
+rows.
 
 | Point | Base | Fine-tuned |
 |---|---|---|
-| Held-out micro accuracy, % | 83.59 | 88.26 |
-| Held-out ECE (lower is better) | 0.05339 | 0.0106 |
-| Typed Decisions test, accuracy | 0.742 | 0.732 |
-| Typed Decisions test, KL from gold (lower is better) | 0.325 | 0.522 |
-| OpenDecisions 1.0.1, Capability | 75.04 | 82.52 |
-| DecisionPivot v1.1 core, pair accuracy | 28.6 | 47.2 |
-| JevBench public tiers (231 items), accuracy % | 86.15 | 89.17 |
-| BEV sample (4,000 items), accuracy % | 73.75 | 76.3 |
+| Held-out micro accuracy, % | 77.82 | 86.09 |
+| Held-out ECE (lower is better) | 0.0217 | 0.0076 |
+| Typed Decisions test, accuracy | 0.673 | 0.717 |
+| Typed Decisions test, KL from gold (lower is better) | 3.502 | 0.364 |
+| OpenDecisions 1.0.1, Capability | 68.43 | 75.32 |
+| DecisionPivot v1.1 core, pair accuracy | 14.7 | 28.6 |
+| JevBench public tiers (231 items), accuracy % | 83.12 | 86.14 |
+| BEV sample (4,000 items), accuracy % | 63.7 | 71.3 |
 
-The public benchmarks are each scored with the benchmark's own scorer and are not in the training data. Typed
-Decisions is the one slowdown: the fine-tune scores below the base model there, in accuracy and in KL.
-
-The eval command run again in the public Halo image (halo:hopper-1.3.0, one H200, no token) gives 84.17, micro
-accuracy 88.269 and ECE 0.0091 for the fine-tune: 50 of the 6,726 test rows sit on a near-tie in the bf16 logits and
-flip between that image and ours. Each fine-tuned figure above is the less favourable of the two runs.
+The public benchmarks are each scored with the benchmark's own scorer and are not in the training data. Every figure
+is rounded against us: the fine-tune's accuracies down and error measures up, the base model's the other way.
 
 ## How to reproduce
 
 ```bash
-cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-31b-gemma4.yaml --model kroonen-ai/kai-decider-31b-gemma4 --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json
+cd kai-decider && PYTHONPATH=.. python -m kai_decider.eval.run --print prints/kai-decider-26b-inkling2-mini.yaml --model kroonen-ai/kai-decider-26b-inkling2-mini --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json
 ```
 
-One GPU; 11 minutes on an H200 in the Halo image, the model download included. Without `--model` it scores the base model. Training, from the root of the checkout
-(8 GPUs; we ran the same launch on 8 B200s on Modal):
+One GPU; 10 minutes on an H200 in the Halo image, the model download included. Without `--model` it scores the base
+model. Training, from the root of the checkout (one GPU; we ran the same sft.py launch on one H200 on Hugging Face
+Jobs, 760 steps in 4 h 53 min):
 
 ```bash
-whitehalo launch sft kai-decider/configs/halo/sft-kai-decider-31b-gemma4.yaml -n 8 -- --report_to=none
+whitehalo launch sft kai-decider/configs/halo/sft-kai-decider-26b-inkling2-mini.yaml -n 1 -- --report_to=none
 ```
 
 ## What it builds on
@@ -66,11 +68,11 @@ whitehalo launch sft kai-decider/configs/halo/sft-kai-decider-31b-gemma4.yaml -n
 
 ## Limits
 
-The held-out set is in-distribution for the fine-tuned model. On Typed Decisions the fine-tune is below the base
-model (accuracy 0.732 against 0.742, KL 0.522 against 0.325). On the five public benchmarks it is ahead of our ft-meta
-print but behind the strongest published decision models of its size. transformers 5.26 maps the `gemma4` model type to a
-decision head the checkpoint does not ship, so `pipeline("decision")` needs the model loaded first (the model card
-shows how).
+The held-out set is in-distribution for the fine-tuned model. This print scores below our Gemma 4 31B print on the
+held-out set and on every public benchmark, below our Muse Glimmer 30B print on the held-out set and on BEV, and well
+below the strongest published decision models: DecisionPivot core pair accuracy 28.6, Typed Decisions 22nd of 48. The
+Q8_0 GGUF drifts further from the bf16 model on long inputs than our other prints' files (Typed Decisions: top option
+agrees on 94% of 200 questions, mean probability gap 0.035, same accuracy).
 
 ## Acknowledgment
 
