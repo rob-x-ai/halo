@@ -36,6 +36,9 @@ class Print:
     # load through Halo's family patches and finalization, as its trainer does (Qwen4's n-gram table stays in host
     # memory, its sparse attention runs on Halo's kernels); needs Halo on the path
     halo_load: bool = False
+    # where pipeline("decision") places the model: "auto" leaves Qwen4's n-gram table in host memory, as transformers
+    # (>= 5.26, _no_placement_params) does where it does not fit beside the weights
+    pipeline_device_map: str = "cuda"
 
     def load_tokenizer(self, model_id: str | None = None, revision: str | None = None):
         """The base model's tokenizer, or a model directory's own (a merged print keeps it at its root)."""
@@ -88,4 +91,5 @@ def load_print(path: str | Path) -> Print:
         notices=tuple(base.get("notices", ("LICENSE", "USAGE_POLICY.md"))),
         tokenizer_subfolder=base.get("tokenizer_subfolder"),
         halo_load=bool(base.get("halo_load", False)),
+        pipeline_device_map=base.get("pipeline_device_map", "cuda"),
     )
