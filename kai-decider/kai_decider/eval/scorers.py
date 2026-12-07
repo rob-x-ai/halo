@@ -21,7 +21,7 @@ from ..schema import Row, permutation
 class HFCausalScorer:
     returns = "logits"
 
-    def __init__(self, model_id: str, print_cfg, revision: str | None = None, max_tokens_per_batch: int = 24576,
+    def __init__(self, model_id: str, print_cfg, revision: str | None = None, max_tokens_per_batch: int | None = None,
                  device: str = "cuda"):
         import torch
         import transformers
@@ -43,7 +43,7 @@ class HFCausalScorer:
             finalize_loaded_model(self.model, weights_dir=model_id)
         self.model.eval()
         self.device = device
-        self.budget = max_tokens_per_batch
+        self.budget = max_tokens_per_batch or print_cfg.eval_tokens_per_batch
         self.pad_id = self.tok.pad_token_id if self.tok.pad_token_id is not None else (self.tok.eos_token_id or 0)
         self.labels = answer_labels(self.tok)
         self.label_ids = self._label_ids()

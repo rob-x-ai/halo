@@ -19,6 +19,8 @@ base:
   # transformers' own pipeline("decision") (>= 5.26, the release's qwen4_moe) puts the weights on the GPU and leaves
   # the n-gram table in host memory
   pipeline_device_map: auto
+  # 70 GB of weights on the GPU: the logit evals take 8192 prompt tokens per pass
+  eval_tokens_per_batch: 8192
   attn_implementation: sdpa   # the class declares no flash support; Halo's QSA kernel runs under it
   dtype: bfloat16
   # the hub repo ships its Apache-2.0 LICENSE and no usage policy
