@@ -15,7 +15,8 @@ moe_balancing: none                   # the router stays frozen under these targ
 
 # --- Dataset ---
 dataset:
-- /scratch/data/export-kai-decider-35b-qwen4   # kai: the print's export (kai_decider.data.export), train.jsonl
+- /scratch/data/export-kai-decider-35b-qwen4/train.jsonl   # kai: the print's export (kai_decider.data.export); a local
+  # path names the data file itself (a directory is read as a save_to_disk tree)
 conversation_field: messages
 test_size: 0.01
 
