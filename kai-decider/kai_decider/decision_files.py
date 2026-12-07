@@ -21,7 +21,6 @@ import argparse
 import json
 from pathlib import Path
 
-from transformers import AutoTokenizer
 
 from .prints import Print, load_print
 from .render import BARE_NOUL, SYSTEM_PROMPT, TRIM, answer_labels
@@ -127,7 +126,7 @@ def main() -> None:
                     help="decision_config.json of the eval runner's calibration (its per-type temperatures)")
     a = ap.parse_args()
     pc = load_print(a.print_path)
-    tok = AutoTokenizer.from_pretrained(pc.hub_id, revision=pc.revision)
+    tok = pc.load_tokenizer()
     write_files(pc, tok, a.out, json.loads(a.decision_config.read_text())["temperature"] if a.decision_config else None)
     print(f"wrote decision.json, decision_template.jinja and systemone.jinja to {a.out}")
 

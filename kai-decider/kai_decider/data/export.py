@@ -22,7 +22,6 @@ from collections import Counter
 from pathlib import Path
 
 import numpy as np
-from transformers import AutoTokenizer
 
 from ..prints import load_print
 from ..render import answer_labels, render_messages
@@ -46,7 +45,7 @@ def main() -> None:
     rows = read_rows(a.data / "train.jsonl")
     assert_disjoint(rows, a.data / "lock.json")
     cols = pc.halo.get("row_columns", {}) or {}
-    tok = AutoTokenizer.from_pretrained(pc.hub_id, revision=pc.revision)
+    tok = pc.load_tokenizer()
     template = (HALO_ROOT / pc.halo["chat_template"]).read_text()
     labels = answer_labels(tok)
     a.out.mkdir(parents=True, exist_ok=True)
