@@ -1,0 +1,68 @@
+# KAI Decider, Qwen3.8-27B print: answer-only SFT with LoRA on Qwen3.8-27B, the Glimmer print's recipe.
+# Model knobs from Halo's examples/sft/qwen3_5/ recipes; changes from the Glimmer print are marked "kai:".
+# Launch (inside the Halo Blackwell image, from the root of the Halo checkout, one RTX PRO 6000):
+#   CUDA_VISIBLE_DEVICES=0 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py <this config>
+
+# --- Model ---
+model_name_or_path: Qwen/Qwen3.8-27B
+model_revision: 37561816e66b5b9153b1b64c10968c18c1e6f4a0
+attn_implementation: flash_attention_2   # kai: packed rows on FA2; FlashAttention-4 does not run on the RTX PRO 6000
+pad_token: <|endoftext|>              # from the Qwen3.5 recipes
+
+# --- Dataset ---
+dataset:
+- kroonen-ai/kai-decider-data:export-kai-decider-27b-qwen3.8@train   # kai: the print's export (kai_decider.data.export), published in the dataset repo
+conversation_field: messages
+test_size: 0.01
+
+# --- Answer-only loss ---
+train_on_completions_only: true
+train_on_last_assistant_only: true    # the one answer turn ("<think>\n\n</think>\n\nX<|im_end|>")
+assistant_message_template: "<|im_start|>assistant\n"   # kai
+
+# --- LoRA (full and linear attention, MLP) ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_dropout: 0.0
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|linear_attn\.(in_proj_qkv|in_proj_z|out_proj)|mlp\.(gate_proj|up_proj|down_proj))'   # kai
+
+# --- Training ---
+per_device_train_batch_size: 1        # one packed 8k sequence
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8        # kai: 8 x 8,192 tokens per optimizer step, the Glimmer print's 8 GPUs x 8,192
+num_train_epochs: 1.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 0.05                    # a float below 1 is a ratio of total steps
+max_grad_norm: 1.0
+weight_decay: 0.0
+seed: 0
+
+# --- Sequence Length & Packing ---
+max_length: 8192
+packing: true                         # the collator passes each document's bounds to the linear-attention layers
+
+# --- Output ---
+output_dir: /checkpoints/kai-decider-27b-qwen3.8
+eval_strategy: steps
+eval_steps: 100
+save_strategy: steps
+save_steps: 100                       # kai: one GPU for many hours, so a checkpoint every 100 steps
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none
+
+# --- Data ---
+dataloader_num_workers: 4
+
+# --- Tokens & chat template ---
+chat_template: kai-decider/configs/halo/qwen3.8-decision.jinja   # kai: the hub template with thinking held off
+force_chat_template: true
