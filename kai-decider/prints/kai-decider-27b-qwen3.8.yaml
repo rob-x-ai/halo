@@ -1,0 +1,37 @@
+# KAI Decider print: Qwen3.8-27B (dense, hybrid linear/full attention). The only file that is specific to this base model.
+name: kai-decider-27b-qwen3.8
+track: ft-hf
+
+base:
+  hub_id: Qwen/Qwen3.8-27B
+  revision: 37561816e66b5b9153b1b64c10968c18c1e6f4a0
+  # Qwen3_5ForConditionalGeneration is the composite: it loads whole, text rows never reach the vision tower
+  auto_class: AutoModelForImageTextToText
+  # transformers 5.26 maps qwen3_5 to JevForDecision, a decision head this checkpoint does not ship, so
+  # pipeline("decision", model=<repo>) builds an untrained one: load the model with auto_class and hand it over
+  load_model_first: true
+  dtype: bfloat16
+  # the hub repo ships its Apache-2.0 LICENSE and no usage policy
+  notices: [LICENSE]
+
+chat:
+  # Eval renders with the tokenizer's own (hub) template, thinking off: the generation prompt ends on an empty
+  # <think></think> block. Training renders with configs/halo/qwen3.8-decision.jinja, the hub template with thinking
+  # held off, which writes the same block before the answer (tests/test_render_parity.py holds them together).
+  eval_template_kwargs: {enable_thinking: false}
+  answer_prefill: ""
+  turn_end: "<|im_end|>"
+
+halo:
+  base_recipe: examples/sft/qwen3_5/qwen3.5-35b-a3b-ultrachat-ep.yaml
+  chat_template: kai-decider/configs/halo/qwen3.8-decision.jinja
+  assistant_message_template: "<|im_start|>assistant\n"
+  row_columns: {}
+  lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|linear_attn\.(in_proj_qkv|in_proj_z|out_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+  gpus: 1
+  gpu_type: RTX PRO 6000
+
+output:
+  hf_repo: kroonen-ai/kai-decider-27b-qwen3.8
+  hf_gguf_repo: rob-x-ai/kai-decider-27b-qwen3.8-GGUF
+  hf_dataset: kroonen-ai/kai-decider-data   # the dataset every print trains on
