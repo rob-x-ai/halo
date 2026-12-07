@@ -10,6 +10,9 @@ base:
   # transformers 5.26 maps qwen3_5 to JevForDecision, a decision head this checkpoint does not ship, so
   # pipeline("decision", model=<repo>) builds an untrained one: load the model with auto_class and hand it over
   load_model_first: true
+  # the evals score padded batches: sdpa builds a [rows, heads, length, length] plane for them (out of memory on one
+  # 96 GB GPU at 24 heads and 12k-token rows); flash_attention_2 runs them unpadded, as training does
+  attn_implementation: flash_attention_2
   dtype: bfloat16
   # the hub repo ships its Apache-2.0 LICENSE and no usage policy
   notices: [LICENSE]
