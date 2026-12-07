@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 import torch
+from kai_decider.prints import load_print
 from kai_decider.qwen4_view import as_exp_config, composite_adapter
 from safetensors.torch import load_file, save_file
 
@@ -43,3 +45,10 @@ def test_adapter_outside_the_decoder_layers_is_refused(tmp_path):
     save_file({"base_model.model.lm_head.lora_A.weight": torch.zeros(2, 2)}, src / "adapter_model.safetensors")
     with pytest.raises(ValueError, match="outside the decoder layers"):
         composite_adapter(src, tmp_path / "out")
+
+
+def test_eval_batch_budget_comes_from_the_print():
+    prints = Path(__file__).resolve().parent.parent / "prints"
+    assert load_print(prints / "kai-decider-27b-qwen3.8.yaml").eval_tokens_per_batch == 8192
+    assert load_print(prints / "kai-decider-35b-qwen4.yaml").eval_tokens_per_batch == 8192
+    assert load_print(prints / "kai-decider-31b-gemma4.yaml").eval_tokens_per_batch == 24576

@@ -39,6 +39,9 @@ class Print:
     # where pipeline("decision") places the model: "auto" leaves Qwen4's n-gram table in host memory, as transformers
     # (>= 5.26, _no_placement_params) does where it does not fit beside the weights
     pipeline_device_map: str = "cuda"
+    # prompt tokens (padding included) in one forward pass of the logit evals: lower it where the weights leave a
+    # 96 GB GPU little room (Qwen3.8-27B ran out of memory on BEV's longest prompts at the default)
+    eval_tokens_per_batch: int = 24576
 
     def load_tokenizer(self, model_id: str | None = None, revision: str | None = None):
         """The base model's tokenizer, or a model directory's own (a merged print keeps it at its root)."""
@@ -92,4 +95,5 @@ def load_print(path: str | Path) -> Print:
         tokenizer_subfolder=base.get("tokenizer_subfolder"),
         halo_load=bool(base.get("halo_load", False)),
         pipeline_device_map=base.get("pipeline_device_map", "cuda"),
+        eval_tokens_per_batch=int(base.get("eval_tokens_per_batch", 24576)),
     )
