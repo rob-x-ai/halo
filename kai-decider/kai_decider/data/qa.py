@@ -17,7 +17,6 @@ from pathlib import Path
 
 import numpy as np
 from scipy.stats import chisquare
-from transformers import AutoTokenizer
 
 from ..prints import load_print
 from ..render import SYSTEM_PROMPT, answer_labels, render_messages
@@ -336,7 +335,7 @@ def main() -> None:
 
     splits = {n: read_rows(a.data / f"{n}.jsonl") for n in ("train", "calib", "test")}
     pc = load_print(a.print_path)
-    labels = answer_labels(AutoTokenizer.from_pretrained(pc.hub_id, revision=pc.revision))
+    labels = answer_labels(pc.load_tokenizer())
     rep = Report()
     check_rows(rep, splits)
     check_lock(rep, a.data, splits)

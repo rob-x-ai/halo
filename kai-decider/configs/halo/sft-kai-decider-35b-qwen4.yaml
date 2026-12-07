@@ -1,0 +1,75 @@
+# KAI Decider, Qwen4-35B-A3B print: answer-only SFT with LoRA on one GPU, the Qwen3.8 print's recipe. Model knobs
+# from Halo's examples/sft/qwen4_exp/qwen3.8-flash-next-ep8-lora.yaml (Halo trains Qwen4 as its Qwen3.8-Flash-Next
+# family, qwen4_exp); changes from that recipe are marked "kai:".
+# Launch (inside the Halo Blackwell image, from the root of the Halo checkout, one RTX PRO 6000), after
+#   (from kai-decider/) python -m kai_decider.qwen4_view --print prints/kai-decider-35b-qwen4.yaml --out /scratch/qwen4-view
+#   CUDA_VISIBLE_DEVICES=0 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py <this config>
+
+# --- Model ---
+# kai: Qwen/Qwen4-35B-A3B at e45bb9529f2e6c3f4c2c91984926a3e1619f296d, its config under qwen4_exp's model types and
+# its compat tokenizer at the root (kai_decider/qwen4_view.py). The 41 GB n-gram table stays in host memory.
+model_name_or_path: /scratch/qwen4-view
+text_only_model: true                 # Qwen4ExpForCausalLM: no vision tower or MTP head, and the fused loss applies
+attn_implementation: sdpa             # the sparse (QSA) layers run Halo's kernels under it (HALO_QSA_KERNEL=auto)
+moe_balancing: none                   # the router stays frozen under these targets
+
+# --- Dataset ---
+dataset:
+- /scratch/data/export-kai-decider-35b-qwen4   # kai: the print's export (kai_decider.data.export), train.jsonl
+conversation_field: messages
+test_size: 0.01
+
+# --- Answer-only loss ---
+train_on_completions_only: true       # kai
+train_on_last_assistant_only: true    # kai: the one answer turn ("<think></think>X<|im_end|>")
+assistant_message_template: "<|im_start|>assistant\n"
+
+# --- LoRA (sparse and linear attention; one GPU, so no expert LoRA) ---
+use_peft: true
+lora_r: 64                            # kai: the other prints' rank
+lora_alpha: 128
+lora_dropout: 0.0
+lora_target_modules: '.*layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|linear_attn\.(in_proj_qkv|in_proj_z|in_proj_a|in_proj_b|out_proj))'   # kai: the recipe's attention targets
+
+# --- Attention & sequence ---
+packing: true                         # QSA, the PLE history and the GatedDeltaNet kernels keep each document apart
+max_length: 8192                      # kai: the other prints' length
+liger_kernel_config:
+  fused_linear_cross_entropy: true    # no [tokens x 248k] logits
+
+# --- Training ---
+per_device_train_batch_size: 1        # one packed 8k sequence
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8        # kai: 8 x 8,192 tokens per optimizer step, as the other prints
+num_train_epochs: 1.0
+gradient_checkpointing: true          # kai: one GPU
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 0.05                    # kai: a float below 1 is a ratio of total steps
+max_grad_norm: 1.0
+weight_decay: 0.0
+seed: 0
+
+# --- Output ---
+output_dir: /checkpoints/kai-decider-35b-qwen4
+eval_strategy: steps
+eval_steps: 100
+save_strategy: steps
+save_steps: 100
+save_total_limit: 2
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 4
+
+# --- Tokens & chat template ---
+# eos_token stays unset: the PLE n-gram history restarts at the config's eos_token_id (<|endoftext|>), and a run's
+# eos_token that changes it is refused.
+chat_template: kai-decider/configs/halo/qwen4-decision.jinja   # kai: the compat template with thinking held off
+force_chat_template: true
