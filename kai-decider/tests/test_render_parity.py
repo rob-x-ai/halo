@@ -43,8 +43,9 @@ def test_training_text_is_serving_prompt_plus_letter(print_path):
                 options=[f"option_{i}: intent_{i}" for i in range(n)], answer=n - 1, group=f"wide-{n}", source="t",
                 license="n/a", label_method="constructed") for n in (27, 53, 151, 255)]
     label_id = dict(zip(labels, (x[0] for x in tok(labels, add_special_tokens=False)["input_ids"]), strict=True))
-    end = tok.apply_chat_template([{"role": "assistant", "content": "A"}], chat_template=halo_template,
-                                  tokenize=False, **cols).split("A")[-1]  # what closes an assistant turn
+    # what closes an assistant turn (after a user turn: Qwen3.8's template refuses a conversation without one)
+    end = tok.apply_chat_template([{"role": "user", "content": "q"}, {"role": "assistant", "content": "A"}],
+                                  chat_template=halo_template, tokenize=False, **cols).split("A")[-1]
     for r in random.Random(0).sample(rows, min(400, len(rows))) + wide:
         for seed in (0, 1):
             msgs, perm = render_messages(r, seed, with_answer=True, labels=labels)
