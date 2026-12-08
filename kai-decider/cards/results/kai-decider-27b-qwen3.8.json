@@ -1,0 +1,64 @@
+{
+ "_about": "Generated from the saved eval results of qwen38-s0, scored in the public Halo image (halo:blackwell-1.3.0, one RTX PRO 6000) (held-out: v1-qwen38-s0.json; System One: so-<bench>-qwen38-s0.json, rescored with each benchmark's own scorer in rescored/qwen38-s0.json). Places are where each score falls in the benchmark's published table, read on the date below. Every figure is rounded against us: accuracies down, error measures up.",
+ "boards_read": "2026-12-06",
+ "held_out": {
+  "rows": 6726,
+  "decision_score": 84.73,
+  "micro_accuracy": 88.7,
+  "ece": 0.012,
+  "note": "Scored with the eval command in the public Halo image (halo:blackwell-1.3.0, one RTX PRO 6000)."
+ },
+ "public": [
+  {
+   "name": "Typed Decisions",
+   "link": "https://huggingface.co/datasets/LocalLLaMA/typed-decisions",
+   "set": "test, zero-shot",
+   "items": "2,000 decisions",
+   "predictions": "eval/typed-decisions/predictions.jsonl",
+   "score": "accuracy 0.725",
+   "more": "KL 0.751 · Brier 0.199 · ECE 0.108",
+   "place": "22 of 48"
+  },
+  {
+   "name": "OpenDecisions",
+   "link": "https://huggingface.co/datasets/jgeuter/OpenDecisions",
+   "set": "1.0.1",
+   "items": "2,352",
+   "predictions": "eval/opendecisions/predictions.jsonl",
+   "score": "Capability 79.9",
+   "more": "Intelligence 72.4 · Calibration 87.3 · TVD 0.248",
+   "place": "11 of 26"
+  },
+  {
+   "name": "DecisionPivot",
+   "link": "https://huggingface.co/datasets/startlux-models/DecisionPivot",
+   "set": "v1.1, core track",
+   "items": "7,800",
+   "predictions": "eval/decisionpivot/",
+   "score": "pair accuracy 38.8",
+   "more": "accuracy 67.3 · level-3 pair 23.2 · auto at 5% 28.7 · calibration error 11.9",
+   "place": "14 of 28"
+  },
+  {
+   "name": "JevBench",
+   "link": "https://github.com/fstandhartinger/jevbench",
+   "set": "public tiers",
+   "items": "231",
+   "place": "none: its board ranks a sealed test set",
+   "predictions": null,
+   "score": "accuracy 87.0%",
+   "more": "KL 0.287 · Brier 0.165 · ECE 0.034"
+  },
+  {
+   "name": "Decision Index",
+   "link": "https://github.com/apolinario/decision-index",
+   "set": "0.3 public suite, Q8_0 GGUF on llama.cpp b12973",
+   "items": "140,620 requests, 37 benchmarks",
+   "predictions": null,
+   "score": "public index 58.55",
+   "more": "raw 69.03 · per request on one RTX PRO 6000: median 85 ms, mean 249 ms, p80 306 ms",
+   "place": "submitted for review ([#599](https://github.com/apolinario/decision-index/pull/599)); results in [kai-decider-decision-index](https://huggingface.co/datasets/kroonen-ai/kai-decider-decision-index/tree/main/runs/kai-decider-27b-qwen3.8-Q8_0)"
+  }
+ ],
+ "gguf_parity": "Checked with Ollama v0.40.21 on the Q8_0 file against transformers' `pipeline(\"decision\")` on the bf16 weights, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.0005 and 0.001). On 200 Typed Decisions questions it agrees on 96.5% (mean gap 0.009, largest 0.083), with accuracy 0.665 against 0.685."
+}

@@ -30,7 +30,11 @@ it on `POST /v1/systemone` with no Modelfile.
 |---|---|---:|
 {% for f in files %}| `{{ f.name }}` | {{ f.quant }} | {{ f.size }} |
 {% endfor %}
-{% if parity %}{{ parity }}
+{% if split %}The {{ split.quant }} file is over the Hub's 50 GB file limit, so it is published in {{ split.parts }} parts
+(`llama-gguf-split`): download them all into one folder and point llama.cpp at the first, `{{ split.first }}`; it
+loads the rest from there.
+
+{% endif %}{% if parity %}{{ parity }}
 
 {% endif %}## Ollama
 
