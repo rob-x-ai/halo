@@ -90,6 +90,24 @@ def gguf_files(folder: Path) -> list[Path]:
     return sorted((p for p in folder.glob("*.gguf") if not p.name.startswith("._")), key=lambda p: -p.stat().st_size)
 
 
+SPLIT = re.compile(r"(.+)-(\d{5})-of-(\d{5})")  # llama-gguf-split's part names
+
+
+def gguf_rows(folder: Path) -> list[dict]:
+    """One row per quantization, largest first: a file over the Hub's 50 GB limit is uploaded in parts
+    (llama-gguf-split, `<name>-00001-of-00002.gguf`), which make one row with their total size."""
+    rows: dict[str, dict] = {}
+    for p in gguf_files(folder):
+        m = SPLIT.fullmatch(p.stem)
+        stem = m.group(1) if m else p.stem
+        r = rows.setdefault(stem, {"names": [], "quant": stem.rsplit("-", 1)[-1], "bytes": 0})
+        r["names"].append(p.name)
+        r["bytes"] += p.stat().st_size
+    return [{"name": "`, `".join(sorted(r["names"])), "first": sorted(r["names"])[0], "quant": r["quant"],
+             "parts": len(r["names"]), "size": f"{r['bytes'] / 1e9:.1f} GB"}
+            for r in sorted(rows.values(), key=lambda r: -r["bytes"])]
+
+
 def _temperatures(release: Path) -> str:
     temps = json.loads((release / "decision.json").read_text()).get("temperature") or {}
     return ", ".join(f"`{t}` {v:.3g}" for t, v in sorted(temps.items()))
@@ -136,8 +154,7 @@ def gguf_card(data: Path, print_path: Path, release: Path, model_release: Path) 
     """The GGUF repo's card; the temperatures its files carry are those of the safetensors release's decision.json."""
     pc = load_print(print_path)
     raw = yaml.safe_load(Path(print_path).read_text())
-    files = [{"name": p.name, "quant": p.stem.rsplit("-", 1)[-1], "size": f"{p.stat().st_size / 1e9:.1f} GB"}
-             for p in gguf_files(release)]
+    files = gguf_rows(release)
     if not files:
         raise SystemExit(f"no GGUF in {release}")
     results = CARDS / "results" / f"{pc.name}.json"
@@ -145,7 +162,8 @@ def gguf_card(data: Path, print_path: Path, release: Path, model_release: Path) 
     return _render("gguf-card.jinja", d=disclosures(data), name=pc.name, repo=raw["output"]["hf_repo"],
                    gguf_repo=raw["output"]["hf_gguf_repo"],
                    base=pc.hub_id, temperatures=_temperatures(model_release), files=files, ollama=OLLAMA,
-                   llama_cpp=LLAMA_CPP, usage_policy="USAGE_POLICY.md" in pc.notices, parity=parity)
+                   llama_cpp=LLAMA_CPP, usage_policy="USAGE_POLICY.md" in pc.notices, parity=parity,
+                   split=next((f for f in files if f["parts"] > 1), None))
 
 
 def main() -> None:
