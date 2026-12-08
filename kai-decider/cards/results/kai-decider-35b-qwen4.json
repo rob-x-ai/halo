@@ -1,0 +1,64 @@
+{
+ "_about": "Generated from the saved eval results of qwen4-s0, scored in the public Halo image (halo:blackwell-1.3.0, one RTX PRO 6000) (held-out: v1-qwen4-s0.json; System One: so-<bench>-qwen4-s0.json, rescored with each benchmark's own scorer in rescored/qwen4-s0.json). Places are where each score falls in the benchmark's published table, read on the date below. Every figure is rounded against us: accuracies down, error measures up.",
+ "boards_read": "2026-12-06",
+ "held_out": {
+  "rows": 6726,
+  "decision_score": 82.09,
+  "micro_accuracy": 87.5,
+  "ece": 0.0091,
+  "note": "Scored with the eval command in the public Halo image (halo:blackwell-1.3.0, one RTX PRO 6000)."
+ },
+ "public": [
+  {
+   "name": "Typed Decisions",
+   "link": "https://huggingface.co/datasets/LocalLLaMA/typed-decisions",
+   "set": "test, zero-shot",
+   "items": "2,000 decisions",
+   "predictions": "eval/typed-decisions/predictions.jsonl",
+   "score": "accuracy 0.714",
+   "more": "KL 0.469 · Brier 0.170 · ECE 0.074",
+   "place": "24 of 48"
+  },
+  {
+   "name": "OpenDecisions",
+   "link": "https://huggingface.co/datasets/jgeuter/OpenDecisions",
+   "set": "1.0.1",
+   "items": "2,352",
+   "predictions": "eval/opendecisions/predictions.jsonl",
+   "score": "Capability 74.5",
+   "more": "Intelligence 67.2 · Calibration 81.7 · TVD 0.249",
+   "place": "17 of 26"
+  },
+  {
+   "name": "DecisionPivot",
+   "link": "https://huggingface.co/datasets/startlux-models/DecisionPivot",
+   "set": "v1.1, core track",
+   "items": "7,800",
+   "predictions": "eval/decisionpivot/",
+   "score": "pair accuracy 32.8",
+   "more": "accuracy 63.4 · level-3 pair 17.1 · auto at 5% 19.0 · calibration error 13.6",
+   "place": "14 of 28"
+  },
+  {
+   "name": "JevBench",
+   "link": "https://github.com/fstandhartinger/jevbench",
+   "set": "public tiers",
+   "items": "231",
+   "place": "none: its board ranks a sealed test set",
+   "predictions": null,
+   "score": "accuracy 88.7%",
+   "more": "KL 0.276 · Brier 0.158 · ECE 0.051"
+  },
+  {
+   "name": "BEV",
+   "link": "https://huggingface.co/datasets/avbiswas/bev-decision",
+   "set": "sample",
+   "items": "4,000",
+   "place": "no public board",
+   "predictions": null,
+   "score": "accuracy 73.5%",
+   "more": "KL 0.622 · Brier 0.348 · ECE 0.026"
+  }
+ ],
+ "gguf_parity": "Checked with Ollama v0.40.21 on the Q8_0 file against transformers' `pipeline(\"decision\")` on the bf16 weights, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.004 and 0.008). On 200 Typed Decisions questions, whose states are long agent traces, it agrees on 96.5% (mean gap 0.036, largest 0.175), with accuracy 0.595 against 0.600."
+}
