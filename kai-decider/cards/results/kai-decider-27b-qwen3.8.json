@@ -50,6 +50,16 @@
    "more": "KL 0.287 · Brier 0.165 · ECE 0.034"
   },
   {
+   "name": "BEV",
+   "link": "https://huggingface.co/datasets/avbiswas/bev-decision",
+   "set": "sample",
+   "items": "4,000",
+   "place": "no public board",
+   "predictions": null,
+   "score": "accuracy 77.3%",
+   "more": "KL 0.561 · Brier 0.309 · ECE 0.016"
+  },
+  {
    "name": "Decision Index",
    "link": "https://github.com/apolinario/decision-index",
    "set": "0.3 public suite, Q8_0 GGUF on llama.cpp b12973",
