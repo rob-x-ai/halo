@@ -58,6 +58,16 @@
    "predictions": null,
    "score": "accuracy 73.5%",
    "more": "KL 0.622 · Brier 0.348 · ECE 0.026"
+  },
+  {
+   "name": "Decision Index",
+   "link": "https://github.com/apolinario/decision-index",
+   "set": "0.3 public suite, Q8_0 GGUF on llama.cpp b12973",
+   "items": "140,620 requests, 37 benchmarks",
+   "predictions": null,
+   "score": "public index 55.72",
+   "more": "raw 66.99 · per request on one RTX PRO 6000: median 54 ms, mean 123 ms, p80 137 ms",
+   "place": "submitted for review ([#599](https://github.com/apolinario/decision-index/pull/599)); results in [kai-decider-decision-index](https://huggingface.co/datasets/kroonen-ai/kai-decider-decision-index/tree/main/runs/kai-decider-35b-qwen4-Q8_0)"
   }
  ],
  "gguf_parity": "Checked with Ollama v0.40.21 on the Q8_0 file against transformers' `pipeline(\"decision\")` on the bf16 weights, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.004 and 0.008). On 200 Typed Decisions questions, whose states are long agent traces, it agrees on 96.5% (mean gap 0.036, largest 0.175), with accuracy 0.595 against 0.600."
