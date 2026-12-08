@@ -58,6 +58,16 @@
    "more": "KL 0.677 · Brier 0.378 · ECE 0.030",
    "place": "no public board",
    "predictions": null
+  },
+  {
+   "name": "Decision Index",
+   "link": "https://github.com/apolinario/decision-index",
+   "set": "0.3 public suite, Q8_0 GGUF on llama.cpp b12973",
+   "items": "140,620 requests, 37 benchmarks",
+   "score": "public index 48.69",
+   "more": "raw 61.84 · per request on one RTX PRO 6000: median 142 ms, mean 583 ms, p80 777 ms",
+   "place": "submitted for review ([#599](https://github.com/apolinario/decision-index/pull/599)); results in [kai-decider-decision-index](https://huggingface.co/datasets/kroonen-ai/kai-decider-decision-index/tree/main/runs/kai-decider-26b-inkling2-mini-Q8_0)",
+   "predictions": null
   }
  ],
  "gguf_parity": "Checked with Ollama v0.40.21 on the Q8_0 file against transformers' `pipeline(\"decision\")` on the bf16 weights, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.003 and 0.009). On 200 Typed Decisions questions, whose states are long agent traces, it agrees on 94% (mean gap 0.035, largest 0.19) with the same accuracy (0.675 against 0.670): the GGUF drifts further from the bf16 model on long inputs than our other prints' files do."
