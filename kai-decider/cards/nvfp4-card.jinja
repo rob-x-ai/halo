@@ -1,0 +1,50 @@
+---
+base_model: {{ repo }}
+base_model_relation: quantized
+pipeline_tag: text-classification
+license: other
+license_name: muse-spark-open
+license_link: https://huggingface.co/{{ nvfp4_repo }}/blob/main/LICENSE-MUSE-SPARK-OPEN.md
+language:
+- en
+tags:
+- decision-model
+- systemone
+- nvfp4
+- modelopt
+- vllm
+- sglang
+---
+
+# {{ name }} NVFP4
+
+**{{ d.built_with }}** {{ d.competition }}
+
+[{{ repo }}](https://huggingface.co/{{ repo }}) quantized to NVFP4 for NVIDIA Blackwell GPUs ({{ size }}): its linear
+layers hold 4-bit floating-point weights and activations with one FP8 scale per {{ group_size }} values, while the
+embeddings, the output head and the other modules `hf_quant_config.json` lists stay bf16, and so does the KV cache. Made
+with NVIDIA ModelOpt {{ modelopt }} (`hf_ptq.py --qformat nvfp4 --kv_cache_qformat none`), calibrated on {{ calib_rows }}
+prompts of the model's own training set ([{{ dataset }}](https://huggingface.co/datasets/{{ dataset }})).
+
+It is a decision model: it reads a state and typed questions (`choice`, `noul`, `score`) and returns a probability for
+every option. vLLM {{ vllm }} and SGLang {{ sglang }} serve it on `POST /v1/systemone`.
+{% if check %}
+{{ check }}
+{% endif %}
+## vLLM and SGLang
+
+{% with model_path=nvfp4_repo %}{% include "serve-commands.jinja" %}{% endwith %}
+vLLM and SGLang write the decision prompt themselves from the chat template, not from this repo's
+`decision_template.jinja`, so on about one Typed Decisions question in ten their top answer differs from the model's
+own, in bf16 as well. For answers identical to the model's evaluation, use transformers on [{{ repo }}](https://huggingface.co/{{ repo }}), or llama.cpp
+and Ollama on [{{ gguf_repo }}](https://huggingface.co/{{ gguf_repo }}).
+
+## Training data, benchmark exposure and license
+
+As in [{{ repo }}](https://huggingface.co/{{ repo }}).
+
+{{ d.benchmark_exposure }}
+
+This model is a Derivative of Muse Spark Open under its license, which ships here as `LICENSE-MUSE-SPARK-OPEN.md` with
+its Usage Policy: use of the model must follow that policy. The base model, {{ base }}, is released under Apache-2.0
+(`LICENSE`){% if usage_policy %} with its own `USAGE_POLICY.md`, both included{% else %}, included{% endif %}.

@@ -37,4 +37,6 @@ output:
   mlx:   # the MLX conversions (kai_decider.cards --mlx-dir); mlx_lm: the mlx-lm commit they were made and checked with
     repo: rob-x-ai/kai-decider-31b-gemma4-MLX-{bits}bit
     mlx_lm: 3c5fda5c25b7a0822fbd5db7d4b9223a6f9a18ca
+  nvfp4:   # the NVFP4 export (kai_decider.cards --nvfp4-dir), served by vLLM and SGLang on /v1/systemone
+    repo: rob-x-ai/kai-decider-31b-gemma4-NVFP4
   hf_dataset: kroonen-ai/kai-decider-data   # the dataset every print trains on

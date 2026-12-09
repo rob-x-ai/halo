@@ -35,4 +35,6 @@ output:
   mlx:   # the MLX conversions (kai_decider.cards --mlx-dir); mlx_lm: the mlx-lm commit they were made and checked with
     repo: rob-x-ai/kai-decider-30b-glimmer-MLX-{bits}bit
     mlx_lm: 3c5fda5c25b7a0822fbd5db7d4b9223a6f9a18ca
+  serving_note: >-   # why vLLM and SGLang are not a way to serve this print's decisions (model card)
+    vLLM 0.35.0's decision endpoint does not support this architecture yet, and SGLang 1.0.0 loads the model but its decision answers are wrong (checked on OpenDecisions, JevBench and Typed Decisions).
   hf_dataset: kroonen-ai/kai-decider-data   # the dataset every print trains on
