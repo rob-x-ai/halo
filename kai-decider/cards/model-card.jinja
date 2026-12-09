@@ -46,11 +46,28 @@ decide = pipeline("decision", model="{{ repo }}", dtype="bfloat16", device_map="
 
 A `noul` answer is the probability of true; a `choice` answer carries the probability of each criterion; a `score`
 answer carries the probability of each level and their expected value. Options are labelled A to Z, then AA to ZZ, up
-to 255 per question. `transformers serve` answers the same requests on `POST /v1/systemone`. For Ollama and
-llama.cpp, use [{{ gguf_repo }}](https://huggingface.co/{{ gguf_repo }}).
+to 255 per question. `transformers serve` answers the same requests on `POST /v1/systemone`. Ollama, llama.cpp,
+MLX, vLLM and SGLang: see [Other formats and servers](#other-formats-and-servers).
 {% if temperatures %}
 The probabilities are calibrated: `decision.json` holds one temperature per question type ({{ temperatures }}), fitted
 on a held-out calibration split.
+{% endif %}
+## Other formats and servers
+
+- **Ollama** and **llama.cpp**, on CPU, Apple silicon or NVIDIA GPUs: `ollama pull kroonen-ai/{{ name }}`
+  ([ollama.com/kroonen-ai/{{ name }}](https://ollama.com/kroonen-ai/{{ name }})), or the GGUF files in
+  [{{ gguf_repo }}](https://huggingface.co/{{ gguf_repo }}), whose card has the commands.
+- **MLX** on Apple silicon: [{{ mlx_repo.format(bits=4) }}](https://huggingface.co/{{ mlx_repo.format(bits=4) }}) and
+  [{{ mlx_repo.format(bits=8) }}](https://huggingface.co/{{ mlx_repo.format(bits=8) }}), with the code on their cards.
+{% if nvfp4_repo %}- **vLLM** {{ vllm }} and **SGLang** {{ sglang }} serve this repo on `POST /v1/systemone`. On NVIDIA Blackwell GPUs,
+  [{{ nvfp4_repo }}](https://huggingface.co/{{ nvfp4_repo }}) is the NVFP4 export, served the same way and checked
+  against this repo on its card.
+
+{% with model_path=repo %}{% include "serve-commands.jinja" %}{% endwith %}
+vLLM and SGLang write the decision prompt themselves from the chat template, not from `decision_template.jinja`, so
+on about one Typed Decisions question in ten their top answer differs from this repo's own (checked on one RTX PRO
+6000).
+{% else %}- **vLLM** and **SGLang**: {{ serving_note }} On NVIDIA GPUs, use Ollama or llama.cpp.
 {% endif %}
 ## Training data
 

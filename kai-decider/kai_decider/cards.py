@@ -1,10 +1,10 @@
-"""The cards of a print's Hub repos (safetensors, GGUF, MLX) and of the dataset repo, rendered from one dataset build,
+"""The cards of a print's Hub repos (safetensors, GGUF, MLX, NVFP4) and of the dataset repo, rendered from one dataset build,
 the print, its training config and the files the repo ships; the statements every card carries come from
 cards/disclosures.yaml.
 
     python -m kai_decider.cards --data ../../data/v1 --print prints/kai-decider-30b-glimmer.yaml \
         --config configs/halo/sft-kai-decider-30b-glimmer.yaml --model-dir <release> --gguf-dir <gguf release> \
-        [--dataset-dir <dataset release>] [--mlx-dir <MLX conversion> ...]
+        [--dataset-dir <dataset release>] [--mlx-dir <MLX conversion> ...] [--nvfp4-dir <NVFP4 export>]
 """
 
 from __future__ import annotations
@@ -30,6 +30,8 @@ PRINTS = CARDS.parent / "prints"
 MLX_DECIDE = Path(__file__).resolve().parent / "mlx_decide.py"
 TEACHER_SOURCE = "synthetic/muse-spark-open"
 OLLAMA, LLAMA_CPP = "v0.40.21", "b12973"  # the runtime builds the GGUFs are checked on
+VLLM, SGLANG = "0.35.0", "1.0.0"  # the server images the NVFP4 exports are checked on
+NVFP4_CALIB_ROWS = 512  # training prompts the NVFP4 export is calibrated on
 
 
 def disclosures(data: Path) -> dict[str, str]:
@@ -133,7 +135,9 @@ def model_card(data: Path, print_path: Path, config: Path, release: Path) -> str
                    families=families, test_rows=split["test"]["rows"], calib_rows=split["calib"]["rows"],
                    cfg=yaml.safe_load(config.read_text()), gpus=raw["halo"]["gpus"],
                    gpu_type=raw["halo"]["gpu_type"], load_model_first=pc.load_model_first, auto_class=pc.auto_class,
-                   usage_policy="USAGE_POLICY.md" in pc.notices)
+                   usage_policy="USAGE_POLICY.md" in pc.notices, mlx_repo=raw["output"]["mlx"]["repo"],
+                   nvfp4_repo=raw["output"].get("nvfp4", {}).get("repo"), serving_note=raw["output"].get("serving_note"),
+                   vllm=VLLM, sglang=SGLANG)
 
 
 def dataset_card(data: Path, print_path: Path) -> str:
@@ -186,8 +190,24 @@ def mlx_card(data: Path, print_path: Path, release: Path, model_release: Path) -
                    usage_policy="USAGE_POLICY.md" in pc.notices)
 
 
+def nvfp4_card(data: Path, print_path: Path, release: Path) -> str:
+    """The card of a print's NVFP4 export (output.nvfp4 in the print), served by vLLM and SGLang on /v1/systemone."""
+    pc = load_print(print_path)
+    raw = yaml.safe_load(Path(print_path).read_text())
+    hq = json.loads((release / "hf_quant_config.json").read_text())
+    size = sum(p.stat().st_size for p in release.glob("*.safetensors") if not p.name.startswith("._"))
+    results = CARDS / "results" / f"{pc.name}.json"
+    check = json.loads(results.read_text()).get("nvfp4_check") if results.exists() else None
+    return _render("nvfp4-card.jinja", d=disclosures(data), name=pc.name, repo=raw["output"]["hf_repo"],
+                   gguf_repo=raw["output"]["hf_gguf_repo"], nvfp4_repo=raw["output"]["nvfp4"]["repo"],
+                   dataset=raw["output"]["hf_dataset"], size=f"{size / 1e9:.1f} GB", check=check,
+                   modelopt=hq["producer"]["version"], group_size=hq["quantization"]["group_size"],
+                   calib_rows=NVFP4_CALIB_ROWS, vllm=VLLM, sglang=SGLANG, base=pc.hub_id,
+                   usage_policy="USAGE_POLICY.md" in pc.notices)
+
+
 def main() -> None:
-    ap = argparse.ArgumentParser(description="writes README.md of a print's safetensors, GGUF and MLX release folders")
+    ap = argparse.ArgumentParser(description="writes README.md of a print's safetensors, GGUF, MLX and NVFP4 release folders")
     ap.add_argument("--data", type=Path, required=True, help="the dataset build the print trained on")
     ap.add_argument("--print", dest="print_path", type=Path, required=True)
     ap.add_argument("--config", type=Path, required=True, help="the Halo training config")
@@ -196,6 +216,7 @@ def main() -> None:
     ap.add_argument("--dataset-dir", type=Path, help="the dataset release folder")
     ap.add_argument("--mlx-dir", type=Path, action="append", default=[],
                     help="an MLX conversion folder (repeatable; needs --model-dir for the temperatures)")
+    ap.add_argument("--nvfp4-dir", type=Path, help="the NVFP4 export folder")
     a = ap.parse_args()
     if (a.gguf_dir or a.mlx_dir) and not a.model_dir:
         ap.error("--gguf-dir and --mlx-dir need --model-dir: they carry the safetensors release's temperatures")
@@ -207,7 +228,9 @@ def main() -> None:
         (a.dataset_dir / "README.md").write_text(dataset_card(a.data, a.print_path))
     for folder in a.mlx_dir:
         (folder / "README.md").write_text(mlx_card(a.data, a.print_path, folder, a.model_dir))
-    if not (a.model_dir or a.gguf_dir or a.dataset_dir or a.mlx_dir):
+    if a.nvfp4_dir:
+        (a.nvfp4_dir / "README.md").write_text(nvfp4_card(a.data, a.print_path, a.nvfp4_dir))
+    if not (a.model_dir or a.gguf_dir or a.dataset_dir or a.mlx_dir or a.nvfp4_dir):
         print(json.dumps(disclosures(a.data), indent=1, ensure_ascii=False))
 
 
