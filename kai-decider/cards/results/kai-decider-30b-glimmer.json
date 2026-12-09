@@ -68,5 +68,9 @@
    "place": "submitted for review ([#599](https://github.com/apolinario/decision-index/pull/599)); results in [kai-decider-decision-index](https://huggingface.co/datasets/kroonen-ai/kai-decider-decision-index/tree/main/runs/kai-decider-30b-glimmer-Q8_0)",
    "predictions": null
   }
- ]
+ ],
+ "mlx_checks": {
+  "4": "Checked with mlx-lm on MLX's CUDA backend (MLX 0.32.5, one RTX PRO 6000), not on Apple silicon, against the bf16 model's own evaluation results in transformers, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.012 and 0.009). On 200 Typed Decisions questions it agrees on 91.0% (mean gap 0.059, largest 0.32), with accuracy 0.605 against 0.610.",
+  "8": "Checked with mlx-lm on MLX's CUDA backend (MLX 0.32.5, one RTX PRO 6000), not on Apple silicon, against the bf16 model's own evaluation results in transformers, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.012 and 0.004). On 200 Typed Decisions questions it agrees on 91.5% (mean gap 0.041, largest 0.24), with accuracy 0.630 against 0.610."
+ }
 }

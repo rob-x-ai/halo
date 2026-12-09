@@ -70,5 +70,9 @@
    "place": "submitted for review ([#599](https://github.com/apolinario/decision-index/pull/599)); results in [kai-decider-decision-index](https://huggingface.co/datasets/kroonen-ai/kai-decider-decision-index/tree/main/runs/kai-decider-35b-qwen4-Q8_0)"
   }
  ],
- "gguf_parity": "Checked with Ollama v0.40.21 on the Q8_0 file against transformers' `pipeline(\"decision\")` on the bf16 weights, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.004 and 0.008). On 200 Typed Decisions questions, whose states are long agent traces, it agrees on 96.5% (mean gap 0.036, largest 0.175), with accuracy 0.595 against 0.600."
+ "gguf_parity": "Checked with Ollama v0.40.21 on the Q8_0 file against transformers' `pipeline(\"decision\")` on the bf16 weights, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.004 and 0.008). On 200 Typed Decisions questions, whose states are long agent traces, it agrees on 96.5% (mean gap 0.036, largest 0.175), with accuracy 0.595 against 0.600.",
+ "mlx_checks": {
+  "4": "Checked with mlx-lm on MLX's CUDA backend (MLX 0.32.5, one RTX PRO 6000), not on Apple silicon, against the bf16 model's own evaluation results in transformers, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.019 and 0.025). On 200 Typed Decisions questions it agrees on 75.0% (mean gap 0.190, largest 0.67), with accuracy 0.590 against 0.665. That is the largest loss among the KAI Decider MLX conversions: for typed decisions, prefer the 8-bit conversion, which agrees on 88.0% with accuracy 0.620.",
+  "8": "Checked with mlx-lm on MLX's CUDA backend (MLX 0.32.5, one RTX PRO 6000), not on Apple silicon, against the bf16 model's own evaluation results in transformers, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.012 and 0.010). On 200 Typed Decisions questions it agrees on 88.0% (mean gap 0.079, largest 0.52), with accuracy 0.620 against 0.665."
+ }
 }

@@ -1,10 +1,10 @@
-"""The cards of a print's two Hub repos (safetensors and GGUF) and of the dataset repo, rendered from one dataset build,
+"""The cards of a print's Hub repos (safetensors, GGUF, MLX) and of the dataset repo, rendered from one dataset build,
 the print, its training config and the files the repo ships; the statements every card carries come from
 cards/disclosures.yaml.
 
     python -m kai_decider.cards --data ../../data/v1 --print prints/kai-decider-30b-glimmer.yaml \
         --config configs/halo/sft-kai-decider-30b-glimmer.yaml --model-dir <release> --gguf-dir <gguf release> \
-        [--dataset-dir <dataset release>]
+        [--dataset-dir <dataset release>] [--mlx-dir <MLX conversion> ...]
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ CARDS = Path(__file__).resolve().parent.parent / "cards"
 DISCLOSURES = CARDS / "disclosures.yaml"
 FAMILIES = CARDS / "families.yaml"
 PRINTS = CARDS.parent / "prints"
+MLX_DECIDE = Path(__file__).resolve().parent / "mlx_decide.py"
 TEACHER_SOURCE = "synthetic/muse-spark-open"
 OLLAMA, LLAMA_CPP = "v0.40.21", "b12973"  # the runtime builds the GGUFs are checked on
 
@@ -166,24 +167,47 @@ def gguf_card(data: Path, print_path: Path, release: Path, model_release: Path) 
                    split=next((f for f in files if f["parts"] > 1), None))
 
 
+def mlx_card(data: Path, print_path: Path, release: Path, model_release: Path) -> str:
+    """The card of one of a print's MLX conversions (output.mlx in the print); its code is kai_decider/mlx_decide.py."""
+    pc = load_print(print_path)
+    raw = yaml.safe_load(Path(print_path).read_text())
+    mlx = raw["output"]["mlx"]
+    quant = json.loads((release / "config.json").read_text())["quantization"]
+    bits, other_bits = quant["bits"], {4: 8, 8: 4}[quant["bits"]]
+    size = sum(p.stat().st_size for p in release.glob("*.safetensors") if not p.name.startswith("._"))
+    results = CARDS / "results" / f"{pc.name}.json"
+    checks = json.loads(results.read_text()).get("mlx_checks", {}) if results.exists() else {}
+    code = MLX_DECIDE.read_text().split('"""', 2)[2].strip()  # the module without its docstring
+    return _render("mlx-card.jinja", d=disclosures(data), name=pc.name, repo=raw["output"]["hf_repo"],
+                   gguf_repo=raw["output"]["hf_gguf_repo"], mlx_repo=mlx["repo"].format(bits=bits),
+                   other_repo=mlx["repo"].format(bits=other_bits), other_bits=other_bits, bits=bits,
+                   group_size=quant["group_size"], size=f"{size / 1e9:.1f} GB", mlx=mlx, check=checks.get(str(bits)),
+                   code=code, base=pc.hub_id, temperatures=_temperatures(model_release),
+                   usage_policy="USAGE_POLICY.md" in pc.notices)
+
+
 def main() -> None:
-    ap = argparse.ArgumentParser(description="writes README.md of a print's safetensors and GGUF release folders")
+    ap = argparse.ArgumentParser(description="writes README.md of a print's safetensors, GGUF and MLX release folders")
     ap.add_argument("--data", type=Path, required=True, help="the dataset build the print trained on")
     ap.add_argument("--print", dest="print_path", type=Path, required=True)
     ap.add_argument("--config", type=Path, required=True, help="the Halo training config")
     ap.add_argument("--model-dir", type=Path, help="the safetensors release folder (with decision.json)")
     ap.add_argument("--gguf-dir", type=Path, help="the GGUF release folder (needs --model-dir for the temperatures)")
     ap.add_argument("--dataset-dir", type=Path, help="the dataset release folder")
+    ap.add_argument("--mlx-dir", type=Path, action="append", default=[],
+                    help="an MLX conversion folder (repeatable; needs --model-dir for the temperatures)")
     a = ap.parse_args()
-    if a.gguf_dir and not a.model_dir:
-        ap.error("--gguf-dir needs --model-dir: the GGUFs carry the safetensors release's temperatures")
+    if (a.gguf_dir or a.mlx_dir) and not a.model_dir:
+        ap.error("--gguf-dir and --mlx-dir need --model-dir: they carry the safetensors release's temperatures")
     if a.model_dir:
         (a.model_dir / "README.md").write_text(model_card(a.data, a.print_path, a.config, a.model_dir))
     if a.gguf_dir:
         (a.gguf_dir / "README.md").write_text(gguf_card(a.data, a.print_path, a.gguf_dir, a.model_dir))
     if a.dataset_dir:
         (a.dataset_dir / "README.md").write_text(dataset_card(a.data, a.print_path))
-    if not (a.model_dir or a.gguf_dir or a.dataset_dir):
+    for folder in a.mlx_dir:
+        (folder / "README.md").write_text(mlx_card(a.data, a.print_path, folder, a.model_dir))
+    if not (a.model_dir or a.gguf_dir or a.dataset_dir or a.mlx_dir):
         print(json.dumps(disclosures(a.data), indent=1, ensure_ascii=False))
 
 

@@ -46,4 +46,8 @@ halo:
 output:
   hf_repo: kroonen-ai/kai-decider-35b-qwen4
   hf_gguf_repo: rob-x-ai/kai-decider-35b-qwen4-GGUF
+  mlx:   # the MLX conversions (kai_decider.cards --mlx-dir); mlx_lm: the mlx-lm commit they were made and checked with
+    repo: rob-x-ai/kai-decider-35b-qwen4-MLX-{bits}bit
+    mlx_lm: 7b35ab57159442082a64f0a8282ea61b4940cd17
+    source: "from [pull request #2140](https://github.com/ml-explore/mlx-lm/pull/2140), which adds Qwen4 MoE and is not merged yet"
   hf_dataset: kroonen-ai/kai-decider-data   # the dataset every print trains on
