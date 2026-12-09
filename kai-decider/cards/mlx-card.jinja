@@ -1,0 +1,63 @@
+---
+base_model: {{ repo }}
+base_model_relation: quantized
+library_name: mlx
+pipeline_tag: text-classification
+license: other
+license_name: muse-spark-open
+license_link: https://huggingface.co/{{ mlx_repo }}/blob/main/LICENSE-MUSE-SPARK-OPEN.md
+language:
+- en
+tags:
+- decision-model
+- systemone
+- mlx
+---
+
+# {{ name }} MLX {{ bits }}-bit
+
+**{{ d.built_with }}** {{ d.competition }}
+
+[{{ repo }}](https://huggingface.co/{{ repo }}) converted to MLX for Apple silicon, weights quantized to {{ bits }} bits
+(affine, group size {{ group_size }}; {{ size }}) with mlx-lm at commit `{{ mlx.mlx_lm[:7] }}`{% if mlx.get("source") %}, {{ mlx.source }}{% endif %}:
+`mlx_lm.convert --quantize --q-bits {{ bits }} --q-group-size {{ group_size }}`.{% if mlx.get("note") %} {{ mlx.note }}{% endif %}
+
+It is a decision model: it reads a state and typed questions (`choice`, `noul`, `score`) and returns a probability for
+every option, read from the next-token distribution over the option labels. No MLX server answers decision requests,
+so the code below runs the forward pass in mlx-lm and leaves the rest to transformers' own decision code, which builds
+the prompts from this repo's `decision.json` and `decision_template.jinja` and reads the answers as
+`pipeline("decision")` does.
+{% if check %}
+{{ check }}
+{% endif %}
+## Use
+
+```bash
+pip install "mlx-lm @ git+https://github.com/ml-explore/mlx-lm@{{ mlx.mlx_lm }}" "transformers>=5.26" torch
+```
+
+```python
+{{ code }}
+
+
+model, tokenizer, config = load_decider("{{ mlx_repo }}")
+decide(model, tokenizer, config, {% include "example-request.jinja" %})
+```
+
+A `noul` answer is the probability of true; a `choice` answer carries the probability of each criterion; a `score`
+answer carries the probability of each level and their expected value. The probabilities are calibrated with the
+per-type temperatures in `decision.json` ({{ temperatures }}).
+
+Other formats: the bf16 safetensors [{{ repo }}](https://huggingface.co/{{ repo }}), GGUF for Ollama and llama.cpp
+[{{ gguf_repo }}](https://huggingface.co/{{ gguf_repo }}), and the {{ other_bits }}-bit MLX conversion
+[{{ other_repo }}](https://huggingface.co/{{ other_repo }}).
+
+## Training data, benchmark exposure and license
+
+As in [{{ repo }}](https://huggingface.co/{{ repo }}).
+
+{{ d.benchmark_exposure }}
+
+This model is a Derivative of Muse Spark Open under its license, which ships here as `LICENSE-MUSE-SPARK-OPEN.md` with
+its Usage Policy: use of the model must follow that policy. The base model, {{ base }}, is released under Apache-2.0
+(`LICENSE`){% if usage_policy %} with its own `USAGE_POLICY.md`, both included{% else %}, included{% endif %}.

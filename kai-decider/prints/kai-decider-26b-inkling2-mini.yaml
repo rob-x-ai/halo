@@ -36,4 +36,10 @@ halo:
 output:
   hf_repo: kroonen-ai/kai-decider-26b-inkling2-mini
   hf_gguf_repo: rob-x-ai/kai-decider-26b-inkling2-mini-GGUF   # beside the other prints' GGUFs
+  mlx:   # the MLX conversions (kai_decider.cards --mlx-dir); mlx_lm: the mlx-lm commit they were made and checked with
+    repo: rob-x-ai/kai-decider-26b-inkling2-mini-MLX-{bits}bit
+    mlx_lm: de9a97b3080b56a8f8de5846c0562c7a84ffba85
+    source: "from [pull request #2086](https://github.com/ml-explore/mlx-lm/pull/2086), which adds Inkling 2 and is not merged yet"
+    note: >-
+      The conversion changed one line of that pull request's weight loader, which reads every expert weight as packed NVFP4 bytes (`.view(mx.uint32)`): this checkpoint's experts are bf16, so the view was limited to uint8 tensors. Loading the converted weights needs no change.
   hf_dataset: kroonen-ai/kai-decider-data   # the dataset every print trains on

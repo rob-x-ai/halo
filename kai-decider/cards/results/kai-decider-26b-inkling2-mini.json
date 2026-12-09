@@ -70,5 +70,9 @@
    "predictions": null
   }
  ],
- "gguf_parity": "Checked with Ollama v0.40.21 on the Q8_0 file against transformers' `pipeline(\"decision\")` on the bf16 weights, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.003 and 0.009). On 200 Typed Decisions questions, whose states are long agent traces, it agrees on 94% (mean gap 0.035, largest 0.19) with the same accuracy (0.675 against 0.670): the GGUF drifts further from the bf16 model on long inputs than our other prints' files do."
+ "gguf_parity": "Checked with Ollama v0.40.21 on the Q8_0 file against transformers' `pipeline(\"decision\")` on the bf16 weights, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.003 and 0.009). On 200 Typed Decisions questions, whose states are long agent traces, it agrees on 94% (mean gap 0.035, largest 0.19) with the same accuracy (0.675 against 0.670): the GGUF drifts further from the bf16 model on long inputs than our other prints' files do.",
+ "mlx_checks": {
+  "4": "Checked with mlx-lm on MLX's CUDA backend (MLX 0.32.5, one RTX PRO 6000), not on Apple silicon, against the bf16 model's own evaluation results in transformers, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.010 and 0.020). On 200 Typed Decisions questions it agrees on 85.0% (mean gap 0.096, largest 0.41), with accuracy 0.635 against 0.655.",
+  "8": "Checked with mlx-lm on MLX's CUDA backend (MLX 0.32.5, one RTX PRO 6000), not on Apple silicon, against the bf16 model's own evaluation results in transformers, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.014 and 0.024). On 200 Typed Decisions questions it agrees on 89.0% (mean gap 0.063, largest 0.41), with accuracy 0.670 against 0.655."
+ }
 }

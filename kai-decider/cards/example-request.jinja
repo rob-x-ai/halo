@@ -1,0 +1,10 @@
+{
+    "state": {"invoice": {"vendor": "Acme", "total": 1250.0, "paid": False, "due": "2026-11-30"}},
+    "questions": {
+        "status": {"type": "choice", "instructions": "What is the invoice status?",
+                   "criteria": {"paid": "Invoice is paid.", "overdue": "Past its due date and unpaid.", "draft": None}},
+        "alert": {"type": "noul", "instructions": "Should finance be alerted?"},
+        "urgency": {"type": "score", "instructions": "How urgent is it?",
+                    "criteria": ["Can wait", "This week", "Today", "Now"]},
+    },
+}
