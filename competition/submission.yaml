@@ -23,18 +23,18 @@ schema: 1
 #   optimization    opt-<model>   make Halo train that model faster or with less memory
 #   post-training   ft-<model>    post-train that model with Halo so it gets better at something useful
 # The models: gpt-oss, gemma, mistral, inkling, nemotron, hf, meta.
-track: "ft-meta"
+track: "ft-hf"
 
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: [modal, baseten, white-circle]
+partner_tracks: [baseten, white-circle]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "KAI Decider on Muse Glimmer 30B: calibrated typed decisions from one forward pass"
+title: "KAI Decider on Qwen3.8 27B: calibrated typed decisions from one forward pass"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: "Muse Glimmer 30B fine-tuned with Halo SFT (LoRA, answer-only loss) into a decision model: it reads a state and typed questions (choice, noul, score) and returns a calibrated probability for every option from the next-token distribution over the option labels, writing no text. The base model is one YAML file (kai-decider/prints/kai-decider-30b-glimmer.yaml) plus its Halo config; the data, recipe and eval are shared by every print. Released as bf16 safetensors with decision files for transformers pipeline(decision) and as GGUF for llama.cpp and Ollama /v1/systemone."
+description: "Qwen3.8 27B fine-tuned with Halo SFT (LoRA on the attention, linear-attention and MLP projections, answer-only loss, one RTX PRO 6000) into a decision model: it reads a state and typed questions (choice, noul, score) and returns a calibrated probability for every option from the next-token distribution over the option labels, writing no text. Same data and recipe as our ft-meta, ft-gemma and ft-inkling prints; the print is one YAML file (kai-decider/prints/kai-decider-27b-qwen3.8.yaml) plus its Halo config. Released as bf16 safetensors with decision files for transformers pipeline(decision), as GGUF for llama.cpp and Ollama /v1/systemone, as MLX, and as NVFP4 for vLLM and SGLang /v1/systemone."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +54,11 @@ base_commit: "b33183caa566f75af85d7d9d71b53f28ac91bd47"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: "cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-30b-glimmer.yaml --model kroonen-ai/kai-decider-30b-glimmer --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json"       # ONE command that reproduces your result
-  config: "kai-decider/configs/halo/sft-kai-decider-30b-glimmer.yaml"        # path of the configuration it uses, if any
+  command: "cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-27b-qwen3.8.yaml --model kroonen-ai/kai-decider-27b-qwen3.8 --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json"       # ONE command that reproduces your result
+  config: "kai-decider/configs/halo/sft-kai-decider-27b-qwen3.8.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: "H200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: 8     # how long the command takes on that hardware
+  hardware: "RTX 6000 PRO"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  minutes: 14     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -70,16 +70,16 @@ run:
 result:
   metric: "decision score on the held-out test set"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "points, 0 to 100"
-  baseline: 72.94    # headline number WITHOUT your change (base commit, or the base model)
-  value: 84.13       # the same WITH it
+  baseline: 76.39    # headline number WITHOUT your change (base commit, or the base model)
+  value: 84.67       # the same WITH it
   repeats: 1     # how many times you measured each side. At least 3.
   seed: 0
-  conditions: "6,726 held-out test rows of kroonen-ai/kai-decider-data, split by group; the fine-tune's per-type temperatures fitted on its 1,886 calibration rows; bf16, one forward pass per question, transformers 5.24.1 on one H200"    # anything else that fixes the measurement: batch size, context length, sampling settings
+  conditions: "6,726 held-out test rows of kroonen-ai/kai-decider-data, split by group; per-type temperatures fitted on its 1,886 calibration rows; bf16, one forward pass per question, transformers 5.24.1 in the public Halo image (halo:blackwell-1.3.0) on one RTX PRO 6000"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: [{label: "held-out micro accuracy, %", baseline: 77.70, value: 88.37}, {label: "held-out ECE (lower is better; base at temperature 1.0)", baseline: 0.03688, value: 0.00819}, {label: "Typed Decisions test, accuracy", baseline: 0.678, value: 0.711}, {label: "Typed Decisions test, KL from gold (lower is better; base at temperature 1.0)", baseline: 0.3484, value: 0.3792}, {label: "OpenDecisions 1.0.1, Capability", baseline: 70.10, value: 73.90}, {label: "DecisionPivot v1.1 core, pair accuracy", baseline: 3.7, value: 25.0}, {label: "JevBench public tiers (231), accuracy %", baseline: 80.09, value: 86.14}, {label: "BEV sample (4,000), accuracy %", baseline: 61.08, value: 71.75}]        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points: [{label: "held-out micro accuracy, %", baseline: 80.87, value: 88.78}, {label: "held-out ECE (lower is better)", baseline: 0.0334, value: 0.0120}, {label: "Typed Decisions test, accuracy", baseline: 0.707, value: 0.725}, {label: "Typed Decisions test, KL from gold (lower is better)", baseline: 0.443, value: 0.751}, {label: "OpenDecisions 1.0.1, Capability", baseline: 73.00, value: 79.90}, {label: "DecisionPivot v1.1 core, pair accuracy", baseline: 16.0, value: 38.8}, {label: "JevBench public tiers (231), accuracy %", baseline: 81.82, value: 87.01}, {label: "BEV sample (4,000), accuracy %", baseline: 67.5, value: 77.3}]        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -102,14 +102,14 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: "kroonen-ai/kai-decider-30b-glimmer"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "kroonen-ai/kai-decider-27b-qwen3.8"        # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: "kai-decider/configs/halo/sft-kai-decider-30b-glimmer.yaml"            # path of the Halo config you trained with
-  command: "whitehalo launch sft kai-decider/configs/halo/sft-kai-decider-30b-glimmer.yaml -n 8 -- --report_to=none"           # the training command you ran. Its seed goes in result.seed.
+  recipe: "kai-decider/configs/halo/sft-kai-decider-27b-qwen3.8.yaml"            # path of the Halo config you trained with
+  command: "whitehalo launch sft kai-decider/configs/halo/sft-kai-decider-27b-qwen3.8.yaml -n 1 -- --report_to=none"           # the training command you ran. Its seed goes in result.seed.
   dataset: "kroonen-ai/kai-decider-data"           # where your FULL training dataset is, on HuggingFace
   dataset_code: "kai-decider/kai_decider/data"      # path of the code that generated it
   generated_with: ["baseten: meta-models/muse-spark-open"]    # models that generated the data, each as "<service>: <model>"
-  eval_command: "cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-30b-glimmer.yaml --model kroonen-ai/kai-decider-30b-glimmer --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_command: "cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-27b-qwen3.8.yaml --model kroonen-ai/kai-decider-27b-qwen3.8 --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "kroonen-ai/kai-decider-data (data/test.jsonl, temperatures fitted on data/calib.jsonl)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
@@ -120,8 +120,8 @@ finetune:
 # Every platform you list must also be in the "Platforms used" section of your writeup: what ran where, how
 # much, and why. A platform you don't disclose there can't count toward its partner's track.
 partner:
-  used: "Modal: training (8x B200), merge, held-out evals (H200), GGUF build and the GGUF parity check. Baseten: the Muse Spark Open Model API wrote and filtered the text of the synthetic scenarios. White Circle: its policy engine as a baseline on the policy-verdict family (kai-decider/kai_decider/eval/whitecircle.py)."          # which partner platforms you used, and for what
-  url: "https://huggingface.co/spaces/rob-x-ai/kai-decider"           # where to look at what you built, for example a demo
+  used: "Baseten: the Muse Spark Open Model API wrote and filtered the text of the synthetic scenarios. White Circle: its policy engine as a baseline on the policy-verdict family (kai-decider/kai_decider/eval/whitecircle.py). Training, merge, evals and the GGUF build of this print ran on AWS EC2 (one RTX PRO 6000), which is not a partner platform."          # which partner platforms you used, and for what
+  url: "https://huggingface.co/spaces/rob-x-ai/kai-decider-qwen3.8"           # where to look at what you built, for example a demo
   video: ""
 
 # ------------------------------------------------------------------------------------------------------------
@@ -149,7 +149,7 @@ final_review: false
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
 trajectories: []
-builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
+builds_on: ["https://huggingface.co/datasets/tasksource/tasksource-jev-typed-decisions", "https://huggingface.co/datasets/Salesforce/xlam-function-calling-60k", "https://huggingface.co/datasets/tomg-group-umd/DynaBench", "https://huggingface.co/datasets/nvidia/Aegis-AI-Content-Safety-Dataset-2.0", "https://huggingface.co/datasets/ucberkeley-dlab/measuring-hate-speech", "https://huggingface.co/datasets/google/civil_comments", "https://huggingface.co/datasets/PolyAI/banking77", "https://huggingface.co/datasets/clinc/clinc_oos", "https://huggingface.co/meta-models/Muse-Spark-Open-816B-A42B"]       # anyone else's published work you reused. You only get credit for what you add on top.
 writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
@@ -157,9 +157,9 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
 agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "result.baseline is meta-models/Muse-Glimmer-30B at revision 1297fd7, scored by the same eval command without --model, at temperature 1.0 (no fit). The decision score and the accuracies take the argmax and do not depend on the temperature; the base's ECE and KL points do, and are at 1.0. run.minutes is the eval command run again in the public Halo image (halo:hopper-1.3.0, one H200, no token), the model download included; that run gave the same figures (84.136, micro accuracy 88.373, ECE 0.00818). The public benchmark points are each scored with the benchmark's own scorer, base and fine-tune alike. The held-out set is in-distribution for the fine-tuned model. Training ran through kai-decider/modal_jobs/train_app.py on Modal (8x B200), which runs the same sft.py launch from the checkout's root in the Halo image; the config's dataset entry is the print's export in kroonen-ai/kai-decider-data (export-kai-decider-30b-glimmer), the same file it trained on, by SHA-256."           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+notes: "result.baseline is Qwen/Qwen3.8-27B at revision 3756181, scored with the same eval command (no --model), with its own temperatures fitted on the calibration rows. The public benchmark points are each scored with the benchmark's own scorer, base and fine-tune alike. The held-out set is in-distribution for the fine-tuned model. Training ran on AWS EC2, one RTX PRO 6000, in the public Halo image (halo:blackwell-1.3.0) from this checkout: the same sft.py launch, 714 steps in 7 h 24 min; the final checkpoint is the one merged and released. The config's dataset entry is the print's export in kroonen-ai/kai-decider-data (export-kai-decider-27b-qwen3.8). The eval command run again from the Hub in the public Halo image (halo:blackwell-1.3.0, one RTX PRO 6000 on Hugging Face Jobs, no token, 14 minutes with the model download) gives decision score 84.67, micro accuracy 88.849 and ECE 0.0107; the first run, 84.73, scored the merged folder before its upload. The two runs differ slightly, so value and each held-out point are the less favourable of the two. Every figure comes from runs in the public Halo image and is rounded against us: the fine-tune's accuracies down and error measures up, the base model's the other way."           # free form: anything else the judges should know
+limitations: "The held-out set is in-distribution for the fine-tuned model. On Typed Decisions the fine-tune's KL from the gold distributions is above the base model's (0.751 against 0.443), while its accuracy is higher. This print scores below our Gemma 4 31B print on OpenDecisions, DecisionPivot and JevBench, and below the strongest published decision models: Typed Decisions 22nd of 48, OpenDecisions 11th of 26, DecisionPivot 14th of 28. On vLLM 0.35.0 and SGLang 1.0.0, which render their own decision prompt, the top option differs from transformers' on up to 13% of Typed Decisions questions, bf16 and NVFP4 alike."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
-extra: {model: "meta-models/Muse-Glimmer-30B"}  # for example {model: "openai/gpt-oss-20b", reference_row: "gpt-oss-20b-sft-ep8"}
+extra: {model: "Qwen/Qwen3.8-27B"}  # for example {model: "openai/gpt-oss-20b", reference_row: "gpt-oss-20b-sft-ep8"}
