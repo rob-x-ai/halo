@@ -24,15 +24,15 @@ construction; the teacher (Muse Spark Open on Baseten) only writes and filters s
 
 ## Result
 
-Decision score on the held-out test set: 72.94 for the base model (meta-models/Muse-Glimmer-30B), 84.13 fine-tuned,
-in points from 0 to 100; seed 0, one run each, bf16 on one H200. The 6,726 test rows are split by group from the
-training rows; the fine-tune's per-type temperatures are fitted on the 1,886 calibration rows, and the base runs at
-temperature 1.0, which changes no accuracy.
+Decision score on the held-out test set: 72.93 for the base model (meta-models/Muse-Glimmer-30B), 84.11 fine-tuned,
+in points from 0 to 100; the mean of 3 runs per side, one for each eval seed 0, 1 and 2;
+bf16 on one RTX PRO 6000 in the public Halo image. The 6,726 test rows are split by group from the training rows;
+each model's per-type temperatures are fitted on the 1,886 calibration rows.
 
 | Point | Base | Fine-tuned |
 |---|---|---|
-| Held-out micro accuracy, % | 77.70 | 88.37 |
-| Held-out ECE (lower is better; base at temperature 1.0) | 0.03688 | 0.00819 |
+| Held-out micro accuracy, % | 77.78 | 88.44 |
+| Held-out ECE (lower is better) | 0.0517 | 0.0085 |
 | Typed Decisions test, accuracy | 0.678 | 0.711 |
 | Typed Decisions test, KL from gold (lower is better; base at temperature 1.0) | 0.3484 | 0.3792 |
 | OpenDecisions 1.0.1, Capability | 70.10 | 73.90 |
@@ -41,7 +41,9 @@ temperature 1.0, which changes no accuracy.
 | BEV sample (4,000 items), accuracy % | 61.08 | 71.75 |
 
 The public benchmarks are each scored with the benchmark's own scorer and are not in the training data. Typed
-Decisions KL is the one slowdown.
+Decisions KL is the one slowdown. Per seed, the decision score is 72.97, 72.77 and 73.07 for the base and 84.11, 84.12
+and 84.09 fine-tuned. The base's fitted temperatures raise its held-out ECE; at temperature 1.0 it is 0.0368. Every
+figure is rounded against us: the fine-tune's accuracies down and error measures up, the base model's the other way.
 
 ## How to reproduce
 
@@ -49,7 +51,7 @@ Decisions KL is the one slowdown.
 cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-30b-glimmer.yaml --model kroonen-ai/kai-decider-30b-glimmer --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json
 ```
 
-One GPU; 8 minutes on an H200 in the Halo image, the model download included. Without `--model` it scores the base model. Training, from the root of the checkout
+One GPU; 13 minutes on an RTX PRO 6000 in the Halo image, the model download included. Without `--model` it scores the base model; `--seed 1` and `--seed 2`, which shuffle the order of the options, give the other two runs. Training, from the root of the checkout
 (8 GPUs; we ran the same launch on 8 B200s on Modal):
 
 ```bash
