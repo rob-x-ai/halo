@@ -25,14 +25,15 @@ comes from gold data or construction; the teacher (Muse Spark Open on Baseten) o
 
 ## Result
 
-Decision score on the held-out test set: 76.39 for the base model (Qwen/Qwen3.8-27B), 84.67 fine-tuned, in points
-from 0 to 100; seed 0, one run each, bf16 on one RTX PRO 6000 in the public Halo image. The 6,726 test rows are split
-by group from the training rows; each model's per-type temperatures are fitted on the 1,886 calibration rows.
+Decision score on the held-out test set: 76.69 for the base model (Qwen/Qwen3.8-27B), 84.68 fine-tuned, in points
+from 0 to 100; the mean of 3 runs per side, one for each eval seed 0, 1 and 2; bf16 on
+one RTX PRO 6000 in the public Halo image. The 6,726 test rows are split by group from the training rows; each model's
+per-type temperatures are fitted on the 1,886 calibration rows.
 
 | Point | Base | Fine-tuned |
 |---|---|---|
-| Held-out micro accuracy, % | 80.87 | 88.78 |
-| Held-out ECE (lower is better) | 0.0334 | 0.0120 |
+| Held-out micro accuracy, % | 81.18 | 88.86 |
+| Held-out ECE (lower is better) | 0.0338 | 0.0102 |
 | Typed Decisions test, accuracy | 0.707 | 0.725 |
 | Typed Decisions test, KL from gold (lower is better) | 0.443 | 0.751 |
 | OpenDecisions 1.0.1, Capability | 73.00 | 79.90 |
@@ -40,7 +41,8 @@ by group from the training rows; each model's per-type temperatures are fitted o
 | JevBench public tiers (231 items), accuracy % | 81.82 | 87.01 |
 | BEV sample (4,000 items), accuracy % | 67.5 | 77.3 |
 
-The public benchmarks are each scored with the benchmark's own scorer and are not in the training data. Every figure
+The public benchmarks are each scored with the benchmark's own scorer and are not in the training data. Per seed,
+the decision score is 76.39, 76.72 and 76.97 for the base and 84.67, 84.69 and 84.69 fine-tuned. Every figure
 is rounded against us: the fine-tune's accuracies down and error measures up, the base model's the other way.
 
 ## How to reproduce
@@ -50,7 +52,7 @@ cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-27b-
 ```
 
 One GPU; 14 minutes on an RTX PRO 6000 in the Halo image, the model download included. Without `--model` it
-scores the base model. Training, from the root of the checkout (one GPU; we ran the same sft.py launch on one RTX PRO
+scores the base model; `--seed 1` and `--seed 2`, which shuffle the order of the options, give the other two runs. Training, from the root of the checkout (one GPU; we ran the same sft.py launch on one RTX PRO
 6000 on AWS EC2, 714 steps in 7 h 24 min):
 
 ```bash
