@@ -25,14 +25,15 @@ and filters scenario text.
 
 ## Result
 
-Decision score on the held-out test set: 78.89 for the base model (google/gemma-4-31B-it), 84.01 fine-tuned, in
-points from 0 to 100; seed 0, one run each, bf16 on one H200. The 6,726 test rows are split by group from the
-training rows; each model's per-type temperatures are fitted on the 1,886 calibration rows.
+Decision score on the held-out test set: 78.82 for the base model (google/gemma-4-31B-it), 84.04 fine-tuned, in
+points from 0 to 100; the mean of 3 runs per side, one for each eval seed 0, 1 and 2; bf16
+on one RTX PRO 6000 in the public Halo image. The 6,726 test rows are split by group from the training rows; each
+model's per-type temperatures are fitted on the 1,886 calibration rows.
 
 | Point | Base | Fine-tuned |
 |---|---|---|
-| Held-out micro accuracy, % | 83.59 | 88.26 |
-| Held-out ECE (lower is better) | 0.05339 | 0.0106 |
+| Held-out micro accuracy, % | 83.58 | 88.37 |
+| Held-out ECE (lower is better) | 0.0529 | 0.0090 |
 | Typed Decisions test, accuracy | 0.742 | 0.732 |
 | Typed Decisions test, KL from gold (lower is better) | 0.325 | 0.522 |
 | OpenDecisions 1.0.1, Capability | 75.04 | 82.52 |
@@ -43,9 +44,10 @@ training rows; each model's per-type temperatures are fitted on the 1,886 calibr
 The public benchmarks are each scored with the benchmark's own scorer and are not in the training data. Typed
 Decisions is the one slowdown: the fine-tune scores below the base model there, in accuracy and in KL.
 
-The eval command run again in the public Halo image (halo:hopper-1.3.0, one H200, no token) gives 84.17, micro
-accuracy 88.269 and ECE 0.0091 for the fine-tune: 50 of the 6,726 test rows sit on a near-tie in the bf16 logits and
-flip between that image and ours. Each fine-tuned figure above is the less favourable of the two runs.
+Per seed, the decision score is 78.86, 78.78 and 78.81 for the base and 84.02, 84.07 and 84.02 fine-tuned. Earlier
+seed-0 runs of the fine-tune on one H200 gave 84.01 in our image and 84.17 in halo:hopper-1.3.0: 50 of the 6,726 test
+rows sit on a near-tie in the bf16 logits and flip between those two runs. Every figure is rounded against us: the
+fine-tune's accuracies down and error measures up, the base model's the other way.
 
 ## How to reproduce
 
@@ -53,7 +55,7 @@ flip between that image and ours. Each fine-tuned figure above is the less favou
 cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-31b-gemma4.yaml --model kroonen-ai/kai-decider-31b-gemma4 --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json
 ```
 
-One GPU; 11 minutes on an H200 in the Halo image, the model download included. Without `--model` it scores the base model. Training, from the root of the checkout
+One GPU; 18 minutes on an RTX PRO 6000 in the Halo image, the model download included. Without `--model` it scores the base model; `--seed 1` and `--seed 2`, which shuffle the order of the options, give the other two runs. Training, from the root of the checkout
 (8 GPUs; we ran the same launch on 8 B200s on Modal):
 
 ```bash
