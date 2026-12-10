@@ -29,15 +29,14 @@ command puts this checkout's Halo on the path.
 
 ## Result
 
-Decision score on the held-out test set: 73.16 for the base model (thinkingmachines/Inkling-2-Mini), 81.70
-fine-tuned, in points from 0 to 100; seed 0, one run each, bf16 on one H200 in the public Halo image. The 6,726 test
-rows are split by group from the training rows; each model's per-type temperatures are fitted on the 1,886 calibration
-rows.
+Decision score on the held-out test set: 73.56 for the base model (thinkingmachines/Inkling-2-Mini), 81.79
+fine-tuned, in points from 0 to 100; the mean of 3 runs per side, one for each eval seed 0, 1 and 2; bf16 on one RTX PRO 6000 in the public Halo image. The 6,726 test rows are split by group from the
+training rows; each model's per-type temperatures are fitted on the 1,886 calibration rows.
 
 | Point | Base | Fine-tuned |
 |---|---|---|
-| Held-out micro accuracy, % | 77.82 | 86.09 |
-| Held-out ECE (lower is better) | 0.0217 | 0.0076 |
+| Held-out micro accuracy, % | 77.99 | 86.19 |
+| Held-out ECE (lower is better) | 0.0194 | 0.0083 |
 | Typed Decisions test, accuracy | 0.673 | 0.717 |
 | Typed Decisions test, KL from gold (lower is better) | 3.502 | 0.364 |
 | OpenDecisions 1.0.1, Capability | 68.43 | 75.32 |
@@ -45,7 +44,8 @@ rows.
 | JevBench public tiers (231 items), accuracy % | 83.12 | 86.14 |
 | BEV sample (4,000 items), accuracy % | 63.7 | 71.3 |
 
-The public benchmarks are each scored with the benchmark's own scorer and are not in the training data. Every figure
+The public benchmarks are each scored with the benchmark's own scorer and are not in the training data. Per seed,
+the decision score is 73.57, 73.68 and 73.42 for the base and 81.90, 81.73 and 81.75 fine-tuned. Every figure
 is rounded against us: the fine-tune's accuracies down and error measures up, the base model's the other way.
 
 ## How to reproduce
@@ -54,8 +54,8 @@ is rounded against us: the fine-tune's accuracies down and error measures up, th
 cd kai-decider && PYTHONPATH=.. python -m kai_decider.eval.run --print prints/kai-decider-26b-inkling2-mini.yaml --model kroonen-ai/kai-decider-26b-inkling2-mini --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json
 ```
 
-One GPU; 10 minutes on an H200 in the Halo image, the model download included. Without `--model` it scores the base
-model. Training, from the root of the checkout (one GPU; we ran the same sft.py launch on one H200 on Hugging Face
+One GPU; 14 minutes on an RTX PRO 6000 in the Halo image, the model download included. Without `--model` it scores
+the base model; `--seed 1` and `--seed 2`, which shuffle the order of the options, give the other two runs. Training, from the root of the checkout (one GPU; we ran the same sft.py launch on one H200 on Hugging Face
 Jobs, 760 steps in 4 h 53 min):
 
 ```bash
