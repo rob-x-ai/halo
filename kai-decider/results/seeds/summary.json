@@ -1,0 +1,73 @@
+{
+ "print": "kai-decider-31b-gemma4",
+ "command": "python -m kai_decider.eval.run --print prints/kai-decider-31b-gemma4.yaml [--model kroonen-ai/kai-decider-31b-gemma4] --fit-temperature-on calib --seed <0|1|2>",
+ "data": "kroonen-ai/kai-decider-data, 6,726 test rows, temperatures fitted on 1,886 calibration rows",
+ "runs": [
+  {
+   "side": "base model",
+   "seed": 0,
+   "decision_score": 78.8565,
+   "micro_accuracy": 83.5415,
+   "ece": 0.05205,
+   "where": "AWS EC2, halo:blackwell-1.3.0, one RTX PRO 6000",
+   "log": "kai-decider-31b-gemma4-base-s0.log"
+  },
+  {
+   "side": "base model",
+   "seed": 1,
+   "decision_score": 78.7733,
+   "micro_accuracy": 83.6456,
+   "ece": 0.05363,
+   "where": "AWS EC2, halo:blackwell-1.3.0, one RTX PRO 6000",
+   "log": "kai-decider-31b-gemma4-base-s1.log"
+  },
+  {
+   "side": "base model",
+   "seed": 2,
+   "decision_score": 78.8064,
+   "micro_accuracy": 83.5266,
+   "ece": 0.05331,
+   "where": "AWS EC2, halo:blackwell-1.3.0, one RTX PRO 6000",
+   "log": "kai-decider-31b-gemma4-base-s2.log"
+  },
+  {
+   "side": "fine-tune",
+   "seed": 0,
+   "decision_score": 84.0284,
+   "micro_accuracy": 88.3289,
+   "ece": 0.00946,
+   "where": "AWS EC2, halo:blackwell-1.3.0, one RTX PRO 6000",
+   "log": "kai-decider-31b-gemma4-ft-s0.log"
+  },
+  {
+   "side": "fine-tune",
+   "seed": 1,
+   "decision_score": 84.0783,
+   "micro_accuracy": 88.4924,
+   "ece": 0.00857,
+   "where": "AWS EC2, halo:blackwell-1.3.0, one RTX PRO 6000",
+   "log": "kai-decider-31b-gemma4-ft-s1.log"
+  },
+  {
+   "side": "fine-tune",
+   "seed": 2,
+   "decision_score": 84.0283,
+   "micro_accuracy": 88.314,
+   "ece": 0.00874,
+   "where": "AWS EC2, halo:blackwell-1.3.0, one RTX PRO 6000",
+   "log": "kai-decider-31b-gemma4-ft-s2.log"
+  }
+ ],
+ "mean_rounded_against_us": {
+  "base model": {
+   "decision_score": 78.82,
+   "micro_accuracy": 83.58,
+   "ece": 0.0529
+  },
+  "fine-tune": {
+   "decision_score": 84.04,
+   "micro_accuracy": 88.37,
+   "ece": 0.009
+  }
+ }
+}
