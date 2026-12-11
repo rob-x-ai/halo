@@ -1,0 +1,104 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+config.json:   0%|          | 0.00/3.74k [00:00<?, ?B/s][Aconfig.json: 100%|██████████| 3.74k/3.74k [00:00<00:00, 28.1MB/s]
+
+tokenizer_config.json:   0%|          | 0.00/2.53k [00:00<?, ?B/s][Atokenizer_config.json: 100%|██████████| 2.53k/2.53k [00:00<00:00, 10.4MB/s]
+
+tokenizer.json: reconstructing file:   0%|          |  0.00B / 20.0MB            [Atokenizer.json: downloading bytes:           |  0.00B            tokenizer.json: downloading bytes: ██████████| 6.23MB,  616kB/s  tokenizer.json: downloading bytes: ██████████| 6.23MB,  616kB/s  
+tokenizer.json: reconstructing file: 100%|██████████| 20.0MB / 20.0MB, 1.98MB/s  
+
+chat_template.jinja:   0%|          | 0.00/9.27k [00:00<?, ?B/s][Achat_template.jinja: 100%|██████████| 9.27k/9.27k [00:00<00:00, 57.1MB/s]
+
+model.safetensors.index.json:   0%|          | 0.00/111k [00:00<?, ?B/s][Amodel.safetensors.index.json: 100%|██████████| 111k/111k [00:00<00:00, 8.87MB/s]
+
+Downloading bytes:           |  0.00B            [A
+Reconstructing (incomplete total...): |          |  0.00B /  0.00B            [A
+Fetching 12 files:   0%|          | 0/12 [00:00<?, ?it/s][A
+Reconstructing (incomplete total...):   0%|          |  0.00B / 2.54GB            [A
+Reconstructing (incomplete total...):   0%|          |  0.00B / 12.3GB            [A
+Reconstructing (incomplete total...):   0%|          |  0.00B / 17.3GB            [A
+Reconstructing (incomplete total...):   0%|          |  0.00B / 17.3GB            [A
+Reconstructing (incomplete total...):   0%|          |  0.00B / 22.2GB            [A
+Reconstructing (incomplete total...):   0%|          |  0.00B / 27.1GB            [A
+Reconstructing (incomplete total...):   0%|          |  0.00B / 32.1GB            [A
+Reconstructing (incomplete total...):   0%|          |  0.00B / 37.1GB            [A
+Reconstructing (incomplete total...):   1%|          |  402MB / 37.1GB            [A
+Downloading bytes: ▎         | 1.04GB,   ???B/s  [A
+Reconstructing (incomplete total...):   7%|▋         | 2.41GB / 37.1GB,  389MB/s  [A
+Reconstructing (incomplete total...):   7%|▋         | 2.48GB / 37.1GB, 1.64GB/s  [A
+Downloading bytes: ▊         | 2.93GB, 1.00GB/s  [A
+Downloading bytes: ▊         | 2.93GB, 1.66GB/s  [A
+Fetching 12 files:   8%|▊         | 1/12 [00:02<00:22,  2.08s/it][A
+Reconstructing (incomplete total...):   6%|▌         | 2.61GB / 42.0GB, 1.64GB/s  [A
+Downloading bytes: █▏        | 4.75GB, 1.66GB/s  [A
+Reconstructing (incomplete total...):  12%|█▏        | 4.96GB / 42.0GB, 1.64GB/s  [A
+Downloading bytes: █▌        | 6.53GB, 1.72GB/s  [A
+Reconstructing (incomplete total...):  17%|█▋        | 7.23GB / 42.0GB, 1.89GB/s  [A
+Downloading bytes: ██        | 8.63GB, 1.74GB/s  [A
+Reconstructing (incomplete total...):  23%|██▎       | 9.63GB / 42.0GB, 1.96GB/s  [A
+Downloading bytes: ██▌       | 11.0GB, 1.86GB/s  [A
+Reconstructing (incomplete total...):  31%|███       | 13.0GB / 42.0GB, 2.10GB/s  [A
+Reconstructing (incomplete total...):  31%|███       | 13.0GB / 42.0GB, 2.42GB/s  [A
+Reconstructing (incomplete total...):  31%|███       | 13.0GB / 42.0GB, 2.42GB/s  [A
+Downloading bytes: ███▏      | 13.6GB, 2.03GB/s  [A
+Reconstructing (incomplete total...):  38%|███▊      | 16.0GB / 42.0GB, 2.42GB/s  [A
+Downloading bytes: ███▊      | 16.3GB, 2.17GB/s  [A
+Reconstructing (incomplete total...):  44%|████▍     | 18.6GB / 42.0GB, 2.56GB/s  [A
+Reconstructing (incomplete total...):  46%|████▌     | 19.2GB / 42.0GB, 2.44GB/s  [A
+Fetching 12 files:  17%|█▋        | 2/12 [00:08<00:47,  4.73s/it][A
+Reconstructing (incomplete total...):  42%|████▏     | 19.5GB / 47.0GB, 2.44GB/s  [A
+Downloading bytes: ████      | 19.0GB, 2.34GB/s  [A
+Downloading bytes: ████▏     | 19.4GB, 2.62GB/s  [A
+Downloading bytes: ████▏     | 19.4GB, 2.62GB/s  [A
+Reconstructing (incomplete total...):  49%|████▉     | 23.0GB / 47.0GB, 2.44GB/s  [A
+Reconstructing (incomplete total...):  49%|████▉     | 23.0GB / 47.0GB, 2.90GB/s  [A
+Downloading bytes: ████▋     | 22.2GB, 2.62GB/s  [A
+Reconstructing (incomplete total...):  57%|█████▋    | 26.8GB / 47.0GB, 2.90GB/s  [A
+Fetching 12 files:  25%|██▌       | 3/12 [00:10<00:32,  3.61s/it][A
+Reconstructing (incomplete total...):  53%|█████▎    | 27.5GB / 51.9GB, 3.10GB/s  [A
+Downloading bytes: ████▉     | 25.7GB, 2.66GB/s  [A
+Reconstructing (incomplete total...):  54%|█████▍    | 29.8GB / 54.7GB, 3.10GB/s  [A
+Reconstructing (incomplete total...):  56%|█████▋    | 30.8GB / 54.7GB, 3.10GB/s  [A
+Reconstructing (incomplete total...):  56%|█████▋    | 30.8GB / 54.7GB, 3.16GB/s  [A
+Reconstructing (incomplete total...):  56%|█████▋    | 30.8GB / 54.7GB, 3.16GB/s  [A
+Fetching 12 files:  42%|████▏     | 5/12 [00:12<00:13,  1.90s/it][A
+Downloading bytes: █████▎    | 29.2GB, 2.86GB/s  [A
+Reconstructing (incomplete total...):  64%|██████▍   | 35.3GB / 54.7GB, 3.16GB/s  [A
+Downloading bytes: █████▉    | 32.4GB, 2.97GB/s  [A
+Fetching 12 files:  58%|█████▊    | 7/12 [00:13<00:06,  1.37s/it][A
+Downloading bytes: ██████▌   | 36.1GB, 3.02GB/s  [A
+Reconstructing (incomplete total...):  73%|███████▎  | 40.0GB / 54.7GB, 3.34GB/s  [A
+Fetching 12 files:  75%|███████▌  | 9/12 [00:15<00:03,  1.14s/it][A
+Downloading bytes: ███████▎  | 40.0GB, 3.20GB/s  [A
+Downloading bytes: ███████▎  | 40.2GB, 3.55GB/s  [A
+Reconstructing (incomplete total...):  81%|████████  | 44.4GB / 54.7GB, 3.25GB/s  [A
+Downloading bytes: ████████  | 44.1GB, 3.55GB/s  [A
+Downloading bytes: ████████  | 44.1GB, 3.61GB/s  [A
+Reconstructing (incomplete total...):  88%|████████▊ | 48.1GB / 54.7GB, 3.42GB/s  [A
+Fetching 12 files:  92%|█████████▏| 11/12 [00:18<00:01,  1.35s/it][A
+Reconstructing (incomplete total...):  96%|█████████▋| 52.7GB / 54.7GB, 2.96GB/s  [A
+Fetching 12 files: 100%|██████████| 12/12 [00:21<00:00,  1.65s/it][AFetching 12 files: 100%|██████████| 12/12 [00:21<00:00,  1.78s/it]
+
+Downloading bytes: ██████████| 46.9GB, 3.61GB/s  [A
+Download complete: ██████████| 46.9GB, 3.61GB/s  [A
+Reconstruction complete: 100%|██████████| 54.7GB / 54.7GB, 2.25GB/s               [ADownload complete: ██████████| 46.9GB, 3.61GB/s  
+Reconstruction complete: 100%|██████████| 54.7GB / 54.7GB, 2.25GB/s  
+
+Loading weights:   0%|          | 0/1184 [00:00<?, ?it/s][A
+Loading weights:   6%|▌         | 66/1184 [00:01<00:17, 64.55it/s][A
+Loading weights:  15%|█▌        | 182/1184 [00:02<00:10, 93.96it/s][A
+Loading weights:  25%|██▍       | 293/1184 [00:03<00:08, 101.09it/s][A
+Loading weights:  35%|███▍      | 413/1184 [00:04<00:07, 108.44it/s][A
+Loading weights:  46%|████▌     | 545/1184 [00:05<00:05, 116.75it/s][A
+Loading weights:  57%|█████▋    | 677/1184 [00:06<00:04, 121.30it/s][A
+Loading weights:  67%|██████▋   | 799/1184 [00:07<00:03, 120.94it/s][ALoading weights: 100%|██████████| 1184/1184 [00:07<00:00, 154.88it/s]
+
+generation_config.json:   0%|          | 0.00/214 [00:00<?, ?B/s][Ageneration_config.json: 100%|██████████| 214/214 [00:00<00:00, 1.54MB/s]
+
+decision_config.json:   0%|          | 0.00/371 [00:00<?, ?B/s][Adecision_config.json: 100%|██████████| 371/371 [00:00<00:00, 3.12MB/s]
+
+calib.jsonl:   0%|          | 0.00/4.61M [00:00<?, ?B/s][Acalib.jsonl: 100%|██████████| 4.61M/4.61M [00:00<00:00, 20.9MB/s]
+
+data/test.jsonl: reconstructing file:   0%|          |  0.00B / 16.2MB            [Adata/test.jsonl: downloading bytes:           |  0.00B            data/test.jsonl: downloading bytes: ██████████| 2.99MB,  295kB/s  data/test.jsonl: downloading bytes: ██████████| 2.99MB,  295kB/s  
+data/test.jsonl: reconstructing file: 100%|██████████| 16.2MB / 16.2MB, 1.60MB/s  
+{"model": "kroonen-ai/kai-decider-27b-qwen3.8", "seed": 0, "decision_score": 84.68, "ece": 0.0107, "temperature": {"noul": 1.2503, "choice": 1.0189, "score": 0.9837}, "policy_severity": 20.17, "policy_verdict": 95.93, "routing": 98.01, "tool_gating": 99.93, "typed": 97.74, "typed_public": 74.04}

@@ -52,7 +52,7 @@ cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-27b-
 ```
 
 One GPU; 14 minutes on an RTX PRO 6000 in the Halo image, the model download included. Without `--model` it
-scores the base model; `--seed 1` and `--seed 2`, which shuffle the order of the options, give the other two runs. Training, from the root of the checkout (one GPU; we ran the same sft.py launch on one RTX PRO
+scores the base model; `--seed 1` and `--seed 2`, which shuffle the order of the options, give the other two runs. The logs of the six runs are in `kai-decider/results/seeds/`. Training, from the root of the checkout (one GPU; we ran the same sft.py launch on one RTX PRO
 6000 on AWS EC2, 714 steps in 7 h 24 min):
 
 ```bash
