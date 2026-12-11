@@ -21,7 +21,7 @@ tags:
 **{{ d.built_with }}** {{ d.competition }}
 
 [{{ repo }}](https://huggingface.co/{{ repo }}) quantized to NVFP4 for NVIDIA Blackwell GPUs ({{ size }}): its linear
-layers hold 4-bit floating-point weights and activations with one FP8 scale per {{ group_size }} values, while the
+layers store 4-bit floating-point weights and activations with one FP8 scale per {{ group_size }} values, while the
 embeddings, the output head and the other modules `hf_quant_config.json` lists stay bf16, and so does the KV cache. Made
 with NVIDIA ModelOpt {{ modelopt }} (`hf_ptq.py --qformat nvfp4 --kv_cache_qformat none`), calibrated on {{ calib_rows }}
 prompts of the model's own training set ([{{ dataset }}](https://huggingface.co/datasets/{{ dataset }})).
