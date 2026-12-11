@@ -24,7 +24,7 @@ one YAML file (`kai-decider/prints/kai-decider-26b-inkling2-mini.yaml`) plus its
 gold data or construction; the teacher (Muse Spark Open on Baseten) only writes and filters scenario text.
 
 transformers 5.24.1 runs Inkling 2 on eager attention only, and its score plane does not fit the longest test rows
-(24,766 tokens). So the print names Halo's `inkling2_relative_flex` attention, the kernel it trained with, and the eval
+(24,766 tokens). So the print sets Halo's `inkling2_relative_flex` attention, the kernel it trained with, and the eval
 command puts this checkout's Halo on the path.
 
 ## Result
