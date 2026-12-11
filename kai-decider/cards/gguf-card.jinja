@@ -21,7 +21,7 @@ tags:
 **{{ d.built_with }}** {{ d.competition }}
 
 GGUF quantizations of [{{ repo }}](https://huggingface.co/{{ repo }}), a decision model: it reads a state and typed
-questions (`choice`, `noul`, `score`) and returns a probability for every option. Each file carries the decision
+questions (`choice`, `noul`, `score`) and returns a probability for every option. Each file includes the decision
 template (`tokenizer.chat_template.systemone`) and the `decision.*` keys{% if temperatures %}, with the per-type
 temperatures ({{ temperatures }}){% endif %}, so Ollama {{ ollama }} or later and llama.cpp {{ llama_cpp }} or later serve
 it on `POST /v1/systemone` with no Modelfile.
