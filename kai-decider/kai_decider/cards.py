@@ -1,5 +1,5 @@
 """The cards of a print's Hub repos (safetensors, GGUF, MLX, NVFP4) and of the dataset repo, rendered from one dataset build,
-the print, its training config and the files the repo ships; the statements every card carries come from
+the print, its training config and the files the repo ships; the statements every card includes come from
 cards/disclosures.yaml.
 
     python -m kai_decider.cards --data ../../data/v1 --print prints/kai-decider-30b-glimmer.yaml \

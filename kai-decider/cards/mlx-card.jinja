@@ -44,8 +44,8 @@ model, tokenizer, config = load_decider("{{ mlx_repo }}")
 decide(model, tokenizer, config, {% include "example-request.jinja" %})
 ```
 
-A `noul` answer is the probability of true; a `choice` answer carries the probability of each criterion; a `score`
-answer carries the probability of each level and their expected value. The probabilities are calibrated with the
+A `noul` answer is the probability of true; a `choice` answer gives the probability of each criterion; a `score`
+answer gives the probability of each level and their expected value. The probabilities are calibrated with the
 per-type temperatures in `decision.json` ({{ temperatures }}).
 
 Other formats: the bf16 safetensors [{{ repo }}](https://huggingface.co/{{ repo }}), GGUF for Ollama and llama.cpp
