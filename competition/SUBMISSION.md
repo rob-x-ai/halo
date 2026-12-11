@@ -51,7 +51,7 @@ figure is rounded against us: the fine-tune's accuracies down and error measures
 cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-30b-glimmer.yaml --model kroonen-ai/kai-decider-30b-glimmer --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json
 ```
 
-One GPU; 13 minutes on an RTX PRO 6000 in the Halo image, the model download included. Without `--model` it scores the base model; `--seed 1` and `--seed 2`, which shuffle the order of the options, give the other two runs. Training, from the root of the checkout
+One GPU; 13 minutes on an RTX PRO 6000 in the Halo image, the model download included. Without `--model` it scores the base model; `--seed 1` and `--seed 2`, which shuffle the order of the options, give the other two runs. The logs of the six runs are in `kai-decider/results/seeds/`. Training, from the root of the checkout
 (8 GPUs; we ran the same launch on 8 B200s on Modal):
 
 ```bash
