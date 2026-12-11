@@ -1,0 +1,73 @@
+{
+ "print": "kai-decider-26b-inkling2-mini",
+ "command": "python -m kai_decider.eval.run --print prints/kai-decider-26b-inkling2-mini.yaml [--model kroonen-ai/kai-decider-26b-inkling2-mini] --fit-temperature-on calib --seed <0|1|2>",
+ "data": "kroonen-ai/kai-decider-data, 6,726 test rows, temperatures fitted on 1,886 calibration rows",
+ "runs": [
+  {
+   "side": "base model",
+   "seed": 0,
+   "decision_score": 73.5605,
+   "micro_accuracy": 78.0999,
+   "ece": 0.0187,
+   "where": "AWS EC2, halo:blackwell-1.3.0, one RTX PRO 6000",
+   "log": "kai-decider-26b-inkling2-mini-base-s0.log"
+  },
+  {
+   "side": "base model",
+   "seed": 1,
+   "decision_score": 73.6769,
+   "micro_accuracy": 78.1296,
+   "ece": 0.02138,
+   "where": "AWS EC2, halo:blackwell-1.3.0, one RTX PRO 6000",
+   "log": "kai-decider-26b-inkling2-mini-base-s1.log"
+  },
+  {
+   "side": "base model",
+   "seed": 2,
+   "decision_score": 73.4188,
+   "micro_accuracy": 77.7282,
+   "ece": 0.01819,
+   "where": "AWS EC2, halo:blackwell-1.3.0, one RTX PRO 6000",
+   "log": "kai-decider-26b-inkling2-mini-base-s2.log"
+  },
+  {
+   "side": "fine-tune",
+   "seed": 0,
+   "decision_score": 81.906,
+   "micro_accuracy": 86.2028,
+   "ece": 0.00602,
+   "where": "AWS EC2, halo:blackwell-1.3.0, one RTX PRO 6000",
+   "log": "kai-decider-26b-inkling2-mini-ft-s0.log"
+  },
+  {
+   "side": "fine-tune",
+   "seed": 1,
+   "decision_score": 81.7306,
+   "micro_accuracy": 86.2474,
+   "ece": 0.01123,
+   "where": "AWS EC2, halo:blackwell-1.3.0, one RTX PRO 6000",
+   "log": "kai-decider-26b-inkling2-mini-ft-s1.log"
+  },
+  {
+   "side": "fine-tune",
+   "seed": 2,
+   "decision_score": 81.7558,
+   "micro_accuracy": 86.1433,
+   "ece": 0.00762,
+   "where": "AWS EC2, halo:blackwell-1.3.0, one RTX PRO 6000",
+   "log": "kai-decider-26b-inkling2-mini-ft-s2.log"
+  }
+ ],
+ "mean_rounded_against_us": {
+  "base model": {
+   "decision_score": 73.56,
+   "micro_accuracy": 77.99,
+   "ece": 0.0194
+  },
+  "fine-tune": {
+   "decision_score": 81.79,
+   "micro_accuracy": 86.19,
+   "ece": 0.0083
+  }
+ }
+}

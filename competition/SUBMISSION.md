@@ -55,7 +55,7 @@ cd kai-decider && PYTHONPATH=.. python -m kai_decider.eval.run --print prints/ka
 ```
 
 One GPU; 14 minutes on an RTX PRO 6000 in the Halo image, the model download included. Without `--model` it scores
-the base model; `--seed 1` and `--seed 2`, which shuffle the order of the options, give the other two runs. Training, from the root of the checkout (one GPU; we ran the same sft.py launch on one H200 on Hugging Face
+the base model; `--seed 1` and `--seed 2`, which shuffle the order of the options, give the other two runs. The logs of the six runs are in `kai-decider/results/seeds/`. Training, from the root of the checkout (one GPU; we ran the same sft.py launch on one H200 on Hugging Face
 Jobs, 760 steps in 4 h 53 min):
 
 ```bash
