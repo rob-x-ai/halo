@@ -74,7 +74,8 @@ The held-out set is in-distribution for the fine-tuned model. This print scores 
 held-out set and on every public benchmark, below our Muse Glimmer 30B print on the held-out set and on BEV, and well
 below the strongest published decision models: DecisionPivot core pair accuracy 28.6, Typed Decisions 22nd of 48. The
 Q8_0 GGUF drifts further from the bf16 model on long inputs than our other prints' files (Typed Decisions: top option
-agrees on 94% of 200 questions, mean probability gap 0.035, same accuracy).
+agrees on 94% of 200 questions, mean probability gap 0.035, same accuracy). Generation was not checked for this print,
+and the same recipe lowered IFEval prompt-level strict accuracy from 90.3% to 71.7% on our Muse Glimmer 30B print.
 
 ## Acknowledgment
 
