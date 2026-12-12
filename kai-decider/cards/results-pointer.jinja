@@ -1,0 +1,6 @@
+{% if held_out %}## Results
+
+On the held-out test set, the bf16 model's decision score is {{ held_out.decision_score[1] }}, against {{ held_out.decision_score[0] }} for its base model.
+[Its card](https://huggingface.co/{{ repo }}#results) gives the results by family, the public benchmarks and the limits.
+
+{% endif %}
