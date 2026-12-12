@@ -92,7 +92,16 @@
   "severity_within_one": "44.8"
  },
  "general": {
-  "checked": false
+  "checked": true,
+  "mmlu": [
+   "78.3",
+   "83.7"
+  ],
+  "strict": [
+   "81.4",
+   "82.9"
+  ],
+  "holds": true
  },
  "limits": [
   "On Typed Decisions the KL from the gold distributions is 0.76, against 0.44 for the base model: temperatures fitted on our calibration split do not transfer to that benchmark.",
