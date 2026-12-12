@@ -116,6 +116,12 @@ def _temperatures(release: Path) -> str:
     return ", ".join(f"`{t}` {v:.3g}" for t, v in sorted(temps.items()))
 
 
+def _results(name: str) -> dict:
+    """The print's saved results (cards/results/<print>.json), written from its eval outputs; empty before it has any."""
+    path = CARDS / "results" / f"{name}.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
 def _render(template: str, **values) -> str:
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(CARDS), undefined=jinja2.StrictUndefined,
                              keep_trailing_newline=True)
@@ -127,9 +133,8 @@ def model_card(data: Path, print_path: Path, config: Path, release: Path) -> str
     train_rows, families = _families(data)
     split = json.loads((data / "lock.json").read_text())["files"]
     raw = yaml.safe_load(Path(print_path).read_text())
-    results = CARDS / "results" / f"{pc.name}.json"  # written from the print's saved eval results, when it has them
     return _render("model-card.jinja", d=disclosures(data), name=pc.name, repo=raw["output"]["hf_repo"],
-                   results=json.loads(results.read_text()) if results.exists() else None,
+                   results=_results(pc.name) or None,
                    dataset=raw["output"]["hf_dataset"], gguf_repo=raw["output"]["hf_gguf_repo"],
                    base=pc.hub_id, revision=pc.revision, temperatures=_temperatures(release), train_rows=train_rows,
                    families=families, test_rows=split["test"]["rows"], calib_rows=split["calib"]["rows"],
@@ -162,12 +167,12 @@ def gguf_card(data: Path, print_path: Path, release: Path, model_release: Path) 
     files = gguf_rows(release)
     if not files:
         raise SystemExit(f"no GGUF in {release}")
-    results = CARDS / "results" / f"{pc.name}.json"
-    parity = json.loads(results.read_text()).get("gguf_parity") if results.exists() else None
+    results = _results(pc.name)
     return _render("gguf-card.jinja", d=disclosures(data), name=pc.name, repo=raw["output"]["hf_repo"],
                    gguf_repo=raw["output"]["hf_gguf_repo"],
                    base=pc.hub_id, temperatures=_temperatures(model_release), files=files, ollama=OLLAMA,
-                   llama_cpp=LLAMA_CPP, usage_policy="USAGE_POLICY.md" in pc.notices, parity=parity,
+                   llama_cpp=LLAMA_CPP, usage_policy="USAGE_POLICY.md" in pc.notices,
+                   parity=results.get("gguf_parity"), held_out=results.get("held_out"),
                    split=next((f for f in files if f["parts"] > 1), None))
 
 
@@ -179,13 +184,13 @@ def mlx_card(data: Path, print_path: Path, release: Path, model_release: Path) -
     quant = json.loads((release / "config.json").read_text())["quantization"]
     bits, other_bits = quant["bits"], {4: 8, 8: 4}[quant["bits"]]
     size = sum(p.stat().st_size for p in release.glob("*.safetensors") if not p.name.startswith("._"))
-    results = CARDS / "results" / f"{pc.name}.json"
-    checks = json.loads(results.read_text()).get("mlx_checks", {}) if results.exists() else {}
+    results = _results(pc.name)
     code = MLX_DECIDE.read_text().split('"""', 2)[2].strip()  # the module without its docstring
     return _render("mlx-card.jinja", d=disclosures(data), name=pc.name, repo=raw["output"]["hf_repo"],
                    gguf_repo=raw["output"]["hf_gguf_repo"], mlx_repo=mlx["repo"].format(bits=bits),
                    other_repo=mlx["repo"].format(bits=other_bits), other_bits=other_bits, bits=bits,
-                   group_size=quant["group_size"], size=f"{size / 1e9:.1f} GB", mlx=mlx, check=checks.get(str(bits)),
+                   group_size=quant["group_size"], size=f"{size / 1e9:.1f} GB", mlx=mlx,
+                   check=results.get("mlx_checks", {}).get(str(bits)), held_out=results.get("held_out"),
                    code=code, base=pc.hub_id, temperatures=_temperatures(model_release),
                    usage_policy="USAGE_POLICY.md" in pc.notices)
 
@@ -196,11 +201,11 @@ def nvfp4_card(data: Path, print_path: Path, release: Path) -> str:
     raw = yaml.safe_load(Path(print_path).read_text())
     hq = json.loads((release / "hf_quant_config.json").read_text())
     size = sum(p.stat().st_size for p in release.glob("*.safetensors") if not p.name.startswith("._"))
-    results = CARDS / "results" / f"{pc.name}.json"
-    check = json.loads(results.read_text()).get("nvfp4_check") if results.exists() else None
+    results = _results(pc.name)
     return _render("nvfp4-card.jinja", d=disclosures(data), name=pc.name, repo=raw["output"]["hf_repo"],
                    gguf_repo=raw["output"]["hf_gguf_repo"], nvfp4_repo=raw["output"]["nvfp4"]["repo"],
-                   dataset=raw["output"]["hf_dataset"], size=f"{size / 1e9:.1f} GB", check=check,
+                   dataset=raw["output"]["hf_dataset"], size=f"{size / 1e9:.1f} GB", check=results.get("nvfp4_check"),
+                   held_out=results.get("held_out"),
                    modelopt=hq["producer"]["version"], group_size=hq["quantization"]["group_size"],
                    calib_rows=NVFP4_CALIB_ROWS, vllm=VLLM, sglang=SGLANG, base=pc.hub_id,
                    usage_policy="USAGE_POLICY.md" in pc.notices)
