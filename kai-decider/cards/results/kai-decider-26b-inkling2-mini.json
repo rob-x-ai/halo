@@ -1,13 +1,103 @@
 {
- "_about": "Generated from the saved eval results of inkling2-mini-s0, scored in the public Halo image (halo:hopper-1.3.0, one H200) (held-out: v1-inkling2-mini-s0.json; System One: so-<bench>-inkling2-mini-s0.json, rescored with each benchmark's own scorer in rescored/inkling2-mini-s0.json). Places are where each score falls in the benchmark's published table, read on the date below. Every figure is rounded against us: accuracies down, error measures up.",
+ "_about": "Held-out block: from the eval command's outputs for the base model and the fine-tune (seeds 0, 1 and 2), scored in the public Halo image (halo:blackwell-1.3.0, one RTX PRO 6000); the interval and the absent-slice row are the output of kai_decider.eval.slices on those files. Public benchmarks: System One results (so-<bench>-<label>.json), rescored with each benchmark's own scorer; `base` is the base model's score from the same harness. Places are where each score falls in the benchmark's published table, read on the date below. Base figures are rounded up and the fine-tune's down (the reverse for error measures).",
  "boards_read": "2026-12-06",
  "held_out": {
   "rows": 6726,
-  "decision_score": 81.7,
-  "micro_accuracy": 86.0,
-  "ece": 0.0076,
-  "note": "Scored with the eval command in the public Halo image (halo:hopper-1.3.0, one H200). transformers runs Inkling 2 on eager attention only, whose score plane does not fit the longest test rows (24,766 tokens), so the eval loads the model with Halo's `inkling2_relative_flex` attention, the kernel it trained with (`attn_implementation` in the print)."
+  "decision_score": [
+   "73.56",
+   "81.79"
+  ],
+  "micro_accuracy": [
+   "78.0",
+   "86.1"
+  ],
+  "ece": [
+   "0.0194",
+   "0.0083"
+  ],
+  "runs": "Each figure is the mean of three runs of the eval command, at seeds 0, 1 and 2, in the public Halo image (halo:blackwell-1.3.0, one RTX PRO 6000), for the base model and for this one.",
+  "gain_95": [
+   "7.0",
+   "9.4"
+  ],
+  "families": [
+   {
+    "name": "Tool gating, accuracy %",
+    "count": "1,501",
+    "base": "84.9",
+    "ft": "99.4"
+   },
+   {
+    "name": "Tool-gating pairs, both rows right %",
+    "count": "638 pairs",
+    "base": "69.0",
+    "ft": "98.9"
+   },
+   {
+    "name": "Policy verdict, accuracy %",
+    "count": "1,500",
+    "base": "82.5",
+    "ft": "92.8"
+   },
+   {
+    "name": "Policy-swap pairs, both rows right %",
+    "count": "359 pairs",
+    "base": "65.0",
+    "ft": "90.1"
+   },
+   {
+    "name": "Routing, accuracy %",
+    "count": "1,506",
+    "base": "92.2",
+    "ft": "94.2"
+   },
+   {
+    "name": "Routing pairs, both rows right %",
+    "count": "164 pairs",
+    "base": "55.3",
+    "ft": "74.5"
+   },
+   {
+    "name": "Policy severity, within one level %",
+    "count": "600",
+    "base": "34.9",
+    "ft": "40.6"
+   },
+   {
+    "name": "Policy severity, exact level %",
+    "count": "600",
+    "base": "14.4",
+    "ft": "17.5"
+   },
+   {
+    "name": "Typed decisions, teacher-written, accuracy %",
+    "count": "1,018",
+    "base": "87.8",
+    "ft": "96.7"
+   },
+   {
+    "name": "Typed decisions from public datasets, accuracy %",
+    "count": "601",
+    "base": "61.4",
+    "ft": "66.8"
+   },
+   {
+    "name": "Rows from tools, domains, policy rules, intents and workflows absent from training, accuracy %",
+    "count": "2,997",
+    "base": "90.8",
+    "ft": "98.9"
+   }
+  ],
+  "absent_rows": 2997,
+  "severity_within_one": "40.6",
+  "note": "transformers runs Inkling 2 on eager attention only, whose score plane does not fit the longest test rows (24,766 tokens), so the eval loads the model with Halo's `inkling2_relative_flex` attention, the kernel it trained with (`attn_implementation` in the print)."
  },
+ "general": {
+  "checked": false
+ },
+ "limits": [
+  "On the public benchmarks above it is behind the strongest published decision models."
+ ],
  "public": [
   {
    "name": "Typed Decisions",
@@ -17,7 +107,8 @@
    "score": "accuracy 0.717",
    "more": "KL 0.364 · Brier 0.146 · ECE 0.045",
    "place": "22 of 48",
-   "predictions": "eval/typed-decisions/predictions.jsonl"
+   "predictions": "eval/typed-decisions/predictions.jsonl",
+   "base": "0.673"
   },
   {
    "name": "OpenDecisions",
@@ -27,7 +118,8 @@
    "score": "Capability 75.3",
    "more": "Intelligence 67.4 · Calibration 83.1 · TVD 0.256",
    "place": "16 of 26",
-   "predictions": "eval/opendecisions/predictions.jsonl"
+   "predictions": "eval/opendecisions/predictions.jsonl",
+   "base": "68.5"
   },
   {
    "name": "DecisionPivot",
@@ -37,7 +129,8 @@
    "score": "pair accuracy 28.6",
    "more": "accuracy 61.7 · level-3 pair 13.6 · auto at 5% 15.7 · calibration error 13.3",
    "place": "14 of 28",
-   "predictions": "eval/decisionpivot/"
+   "predictions": "eval/decisionpivot/",
+   "base": "14.7"
   },
   {
    "name": "JevBench",
@@ -47,7 +140,8 @@
    "score": "accuracy 86.1%",
    "more": "KL 0.395 · Brier 0.207 · ECE 0.070",
    "place": "none: its board ranks a sealed test set",
-   "predictions": null
+   "predictions": null,
+   "base": "83.2%"
   },
   {
    "name": "BEV",
@@ -57,7 +151,8 @@
    "score": "accuracy 71.3%",
    "more": "KL 0.677 · Brier 0.378 · ECE 0.030",
    "place": "no public board",
-   "predictions": null
+   "predictions": null,
+   "base": "63.7%"
   },
   {
    "name": "Decision Index",
@@ -67,7 +162,8 @@
    "score": "public index 48.69",
    "more": "raw 61.84 · per request on one RTX PRO 6000: median 142 ms, mean 583 ms, p80 777 ms",
    "place": "submitted for review ([#599](https://github.com/apolinario/decision-index/pull/599)); results in [kai-decider-decision-index](https://huggingface.co/datasets/kroonen-ai/kai-decider-decision-index/tree/main/runs/kai-decider-26b-inkling2-mini-Q8_0)",
-   "predictions": null
+   "predictions": null,
+   "base": "not run"
   }
  ],
  "gguf_parity": "Checked with Ollama v0.40.21 on the Q8_0 file against transformers' `pipeline(\"decision\")` on the bf16 weights, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.003 and 0.009). On 200 Typed Decisions questions, whose states are long agent traces, it agrees on 94% (mean gap 0.035, largest 0.19) with the same accuracy (0.675 against 0.670): the GGUF drifts further from the bf16 model on long inputs than our other prints' files do.",

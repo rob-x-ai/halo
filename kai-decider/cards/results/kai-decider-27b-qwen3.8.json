@@ -1,13 +1,103 @@
 {
- "_about": "Generated from the saved eval results of qwen38-s0, scored in the public Halo image (halo:blackwell-1.3.0, one RTX PRO 6000) (held-out: v1-qwen38-s0.json; System One: so-<bench>-qwen38-s0.json, rescored with each benchmark's own scorer in rescored/qwen38-s0.json). Places are where each score falls in the benchmark's published table, read on the date below. Every figure is rounded against us: accuracies down, error measures up.",
+ "_about": "Held-out block: from the eval command's outputs for the base model and the fine-tune (seeds 0, 1 and 2), scored in the public Halo image (halo:blackwell-1.3.0, one RTX PRO 6000); the interval and the absent-slice row are the output of kai_decider.eval.slices on those files. Public benchmarks: System One results (so-<bench>-<label>.json), rescored with each benchmark's own scorer; `base` is the base model's score from the same harness. Places are where each score falls in the benchmark's published table, read on the date below. Base figures are rounded up and the fine-tune's down (the reverse for error measures).",
  "boards_read": "2026-12-06",
  "held_out": {
   "rows": 6726,
-  "decision_score": 84.73,
-  "micro_accuracy": 88.7,
-  "ece": 0.012,
-  "note": "Scored with the eval command in the public Halo image (halo:blackwell-1.3.0, one RTX PRO 6000)."
+  "decision_score": [
+   "76.69",
+   "84.68"
+  ],
+  "micro_accuracy": [
+   "81.2",
+   "88.8"
+  ],
+  "ece": [
+   "0.0338",
+   "0.0102"
+  ],
+  "runs": "Each figure is the mean of three runs of the eval command, at seeds 0, 1 and 2, in the public Halo image (halo:blackwell-1.3.0, one RTX PRO 6000), for the base model and for this one.",
+  "gain_95": [
+   "6.6",
+   "9.3"
+  ],
+  "families": [
+   {
+    "name": "Tool gating, accuracy %",
+    "count": "1,501",
+    "base": "93.2",
+    "ft": "99.9"
+   },
+   {
+    "name": "Tool-gating pairs, both rows right %",
+    "count": "638 pairs",
+    "base": "85.3",
+    "ft": "99.8"
+   },
+   {
+    "name": "Policy verdict, accuracy %",
+    "count": "1,500",
+    "base": "83.8",
+    "ft": "95.9"
+   },
+   {
+    "name": "Policy-swap pairs, both rows right %",
+    "count": "359 pairs",
+    "base": "68.1",
+    "ft": "97.1"
+   },
+   {
+    "name": "Routing, accuracy %",
+    "count": "1,506",
+    "base": "93.1",
+    "ft": "98.0"
+   },
+   {
+    "name": "Routing pairs, both rows right %",
+    "count": "164 pairs",
+    "base": "68.1",
+    "ft": "92.6"
+   },
+   {
+    "name": "Policy severity, within one level %",
+    "count": "600",
+    "base": "36.9",
+    "ft": "44.8"
+   },
+   {
+    "name": "Policy severity, exact level %",
+    "count": "600",
+    "base": "15.4",
+    "ft": "20.1"
+   },
+   {
+    "name": "Typed decisions, teacher-written, accuracy %",
+    "count": "1,018",
+    "base": "90.9",
+    "ft": "97.8"
+   },
+   {
+    "name": "Typed decisions from public datasets, accuracy %",
+    "count": "601",
+    "base": "64.5",
+    "ft": "73.9"
+   },
+   {
+    "name": "Rows from tools, domains, policy rules, intents and workflows absent from training, accuracy %",
+    "count": "2,997",
+    "base": "94.9",
+    "ft": "99.4"
+   }
+  ],
+  "absent_rows": 2997,
+  "severity_within_one": "44.8"
  },
+ "general": {
+  "checked": false
+ },
+ "limits": [
+  "On Typed Decisions the KL from the gold distributions is 0.76, against 0.44 for the base model: temperatures fitted on our calibration split do not transfer to that benchmark.",
+  "On the public benchmarks above it is behind the strongest published decision models."
+ ],
  "public": [
   {
    "name": "Typed Decisions",
@@ -17,7 +107,8 @@
    "predictions": "eval/typed-decisions/predictions.jsonl",
    "score": "accuracy 0.725",
    "more": "KL 0.751 · Brier 0.199 · ECE 0.108",
-   "place": "22 of 48"
+   "place": "22 of 48",
+   "base": "0.707"
   },
   {
    "name": "OpenDecisions",
@@ -27,7 +118,8 @@
    "predictions": "eval/opendecisions/predictions.jsonl",
    "score": "Capability 79.9",
    "more": "Intelligence 72.4 · Calibration 87.3 · TVD 0.248",
-   "place": "11 of 26"
+   "place": "11 of 26",
+   "base": "73.0"
   },
   {
    "name": "DecisionPivot",
@@ -37,7 +129,8 @@
    "predictions": "eval/decisionpivot/",
    "score": "pair accuracy 38.8",
    "more": "accuracy 67.3 · level-3 pair 23.2 · auto at 5% 28.7 · calibration error 11.9",
-   "place": "14 of 28"
+   "place": "14 of 28",
+   "base": "16.0"
   },
   {
    "name": "JevBench",
@@ -47,7 +140,8 @@
    "place": "none: its board ranks a sealed test set",
    "predictions": null,
    "score": "accuracy 87.0%",
-   "more": "KL 0.287 · Brier 0.165 · ECE 0.034"
+   "more": "KL 0.287 · Brier 0.165 · ECE 0.034",
+   "base": "81.9%"
   },
   {
    "name": "BEV",
@@ -57,7 +151,8 @@
    "place": "no public board",
    "predictions": null,
    "score": "accuracy 77.3%",
-   "more": "KL 0.561 · Brier 0.309 · ECE 0.016"
+   "more": "KL 0.561 · Brier 0.309 · ECE 0.016",
+   "base": "67.5%"
   },
   {
    "name": "Decision Index",
@@ -67,7 +162,8 @@
    "predictions": null,
    "score": "public index 58.55",
    "more": "raw 69.03 · per request on one RTX PRO 6000: median 85 ms, mean 249 ms, p80 306 ms",
-   "place": "submitted for review ([#599](https://github.com/apolinario/decision-index/pull/599)); results in [kai-decider-decision-index](https://huggingface.co/datasets/kroonen-ai/kai-decider-decision-index/tree/main/runs/kai-decider-27b-qwen3.8-Q8_0)"
+   "place": "submitted for review ([#599](https://github.com/apolinario/decision-index/pull/599)); results in [kai-decider-decision-index](https://huggingface.co/datasets/kroonen-ai/kai-decider-decision-index/tree/main/runs/kai-decider-27b-qwen3.8-Q8_0)",
+   "base": "not run"
   }
  ],
  "gguf_parity": "Checked with Ollama v0.40.21 on the Q8_0 file against transformers' `pipeline(\"decision\")` on the bf16 weights, same questions: on OpenDecisions (40) and JevBench (40) the top option agrees on every question (mean probability gap 0.0005 and 0.001). On 200 Typed Decisions questions it agrees on 96.5% (mean gap 0.009, largest 0.083), with accuracy 0.665 against 0.685.",
