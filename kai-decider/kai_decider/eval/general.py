@@ -25,15 +25,16 @@ from ..schema import LETTERS
 MMLU_N = 1000
 
 
-def _answer_text(raw: str, turn_end: str) -> tuple[str, bool]:
+def answer_text(raw: str, turn_end: str) -> tuple[str, bool]:
     """The user-facing answer of one generated turn, and whether the turn ended (`turn_end`) inside the budget."""
     ended = turn_end in raw
     body = raw.split(turn_end)[0]
-    for marker in ("to=user<|message|>", "<|message|>", "<channel|>"):  # after Muse's analysis, Gemma's thought
+    # the answer follows Muse's analysis, Gemma's thought, Inkling's text-content marker, Qwen's think block
+    for marker in ("to=user<|message|>", "<|message|>", "<channel|>", "<|content_text|>", "</think>"):
         if marker in body:
             body = body.rsplit(marker, 1)[1]
             break
-    for tok in ("<|eom|>", "<|end_of_text|>", "<|start|>"):
+    for tok in ("<|eom|>", "<|end_of_text|>", "<|start|>", "<|end_message|>", "<|message_model|>", "<|endoftext|>"):
         body = body.replace(tok, "")
     return body.strip(), ended
 
@@ -44,18 +45,27 @@ class Generator:
         import transformers
 
         self.torch, self.p, self.device = torch, pc, device
-        self.tok = transformers.AutoTokenizer.from_pretrained(model_id)
-        self.model = getattr(transformers, pc.auto_class).from_pretrained(model_id, device_map=device, **pc.load_kwargs())
+        revision = pc.revision if model_id == pc.hub_id else None  # the base model as the print trained on it
+        self.tok = pc.load_tokenizer(model_id)
+        self.model = getattr(transformers, pc.auto_class).from_pretrained(
+            model_id, revision=revision, device_map=device, **pc.load_kwargs())
         self.model.eval()
         self.pad = self.tok.pad_token_id if self.tok.pad_token_id is not None else 0
         end = self.tok.convert_tokens_to_ids(pc.turn_end)
         if end is None or end == self.tok.unk_token_id:
             raise ValueError(f"the tokenizer of {model_id} has no {pc.turn_end!r} token (the print's chat.turn_end)")
         self.stop = [i for i in (end, self.tok.eos_token_id) if i is not None]
+        # a template that writes no generation prompt (Inkling 2) leaves the model turn to open: the print's own opener
+        probe = [{"role": "user", "content": "x"}]
+        writes_prompt = self._render(probe, True) != self._render(probe, False)
+        self.turn_open = "" if writes_prompt else pc.halo["assistant_message_template"]
 
-    def prompt_ids(self, messages: list[dict]) -> list[int]:
-        text = self.tok.apply_chat_template(messages, add_generation_prompt=True, tokenize=False,
+    def _render(self, messages: list[dict], generation_prompt: bool) -> str:
+        return self.tok.apply_chat_template(messages, add_generation_prompt=generation_prompt, tokenize=False,
                                             **self.p.eval_template_kwargs)
+
+    def prompt_ids(self, messages: list[dict], open_turn: bool = False) -> list[int]:
+        text = self._render(messages, True) + (self.turn_open if open_turn else "")
         return self.tok(text, add_special_tokens=False)["input_ids"]
 
     def _left_pad(self, seqs: list[list[int]]):
@@ -69,7 +79,8 @@ class Generator:
         return ids.to(self.device), mask.to(self.device)
 
     def generate(self, prompts: list[list[dict]], max_new_tokens: int, batch: int) -> list[str]:
-        enc = sorted(((i, self.prompt_ids(m)) for i, m in enumerate(prompts)), key=lambda x: len(x[1]))
+        enc = sorted(((i, self.prompt_ids(m, open_turn=True)) for i, m in enumerate(prompts)),
+                     key=lambda x: len(x[1]))
         out: list[str] = [""] * len(prompts)
         for s in range(0, len(enc), batch):
             chunk = enc[s:s + batch]
@@ -108,7 +119,7 @@ def ifeval(g: Generator, max_new_tokens: int, batch: int, limit: int | None) -> 
     agg: dict[str, list] = {k: [] for k in (*keys, "inst_level_strict_acc", "inst_level_loose_acc")}
     rows, unended, letters = [], 0, 0
     for d, r in zip(docs, raw):
-        ans, ended = _answer_text(r, g.p.turn_end)
+        ans, ended = answer_text(r, g.p.turn_end)
         unended += not ended
         letters += len(ans) <= 2 and ans[:1] in LETTERS
         res = process_results(d, [ans])
@@ -116,7 +127,7 @@ def ifeval(g: Generator, max_new_tokens: int, batch: int, limit: int | None) -> 
             agg[k].append(float(res[k]))
         agg["inst_level_strict_acc"] += [float(x) for x in res["inst_level_strict_acc"]]
         agg["inst_level_loose_acc"] += [float(x) for x in res["inst_level_loose_acc"]]
-        rows.append({"key": d["key"], "answer": ans, "ended": ended, **{k: res[k] for k in keys}})
+        rows.append({"key": d["key"], "answer": ans, "raw": r, "ended": ended, **{k: res[k] for k in keys}})
     return {"n": len(docs), **{k: float(np.mean(v)) for k, v in agg.items()},
             "unended": unended, "bare_letter_answers": letters,
             "mean_answer_chars": float(np.mean([len(x["answer"]) for x in rows])), "rows": rows}
