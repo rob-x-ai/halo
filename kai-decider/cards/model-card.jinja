@@ -131,9 +131,10 @@ rescored.
   answers are shorter. On 1,000 MMLU questions read from the logits, accuracy is {{ results.general.mmlu[1] }}%, against {{ results.general.mmlu[0] }}%. Use this model
   for decisions and the base model for chat.
 {% else %}- Generation was not checked for this model. The same recipe lowered IFEval prompt-level strict accuracy from 90.3%
-  to 71.7% on [kai-decider-30b-glimmer](https://huggingface.co/kroonen-ai/kai-decider-30b-glimmer) and left
-  [kai-decider-31b-gemma4](https://huggingface.co/kroonen-ai/kai-decider-31b-gemma4) within 0.5 points. Use this model for decisions and the base model
-  for chat.
+  to 71.7% on [kai-decider-30b-glimmer](https://huggingface.co/kroonen-ai/kai-decider-30b-glimmer). On
+  [kai-decider-31b-gemma4](https://huggingface.co/kroonen-ai/kai-decider-31b-gemma4) it went from 91.4% to 90.9%, and on
+  [kai-decider-27b-qwen3.8](https://huggingface.co/kroonen-ai/kai-decider-27b-qwen3.8) from 81.4% to 82.9%. Use this model for decisions and the
+  base model for chat.
 {% endif %}{% for l in results.get("limits", []) %}- {{ l }}
 {% endfor %}
 {% endif %}## Benchmark exposure
