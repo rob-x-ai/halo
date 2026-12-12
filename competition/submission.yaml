@@ -111,7 +111,7 @@ finetune:
   generated_with: ["baseten: meta-models/muse-spark-open"]    # models that generated the data, each as "<service>: <model>"
   eval_command: "cd kai-decider && python -m kai_decider.eval.run --print prints/kai-decider-30b-glimmer.yaml --model kroonen-ai/kai-decider-30b-glimmer --fit-temperature-on calib --seed 0 --out /tmp/kai-eval.json"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "kroonen-ai/kai-decider-data (data/test.jsonl, temperatures fitted on data/calib.jsonl)"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
-  post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+  post: "https://x.com/rob_x_ai/status/2131782398777929844"              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------
@@ -150,7 +150,7 @@ final_review: false
 #      for example trajectories.tar.gz.
 trajectories: []
 builds_on: ["https://huggingface.co/datasets/tasksource/tasksource-jev-typed-decisions", "https://huggingface.co/datasets/Salesforce/xlam-function-calling-60k", "https://huggingface.co/datasets/tomg-group-umd/DynaBench", "https://huggingface.co/datasets/nvidia/Aegis-AI-Content-Safety-Dataset-2.0", "https://huggingface.co/datasets/ucberkeley-dlab/measuring-hate-speech", "https://huggingface.co/datasets/google/civil_comments", "https://huggingface.co/datasets/PolyAI/banking77", "https://huggingface.co/datasets/clinc/clinc_oos", "https://huggingface.co/meta-models/Muse-Spark-Open-816B-A42B"]       # anyone else's published work you reused. You only get credit for what you add on top.
-writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
+writeup: "https://huggingface.co/spaces/kroonen-ai/kai-decider-writeup"         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
