@@ -59,7 +59,7 @@ on a held-out calibration split.
   [{{ gguf_repo }}](https://huggingface.co/{{ gguf_repo }}), whose card has the commands.
 - MLX on Apple silicon: [{{ mlx_repo.format(bits=4) }}](https://huggingface.co/{{ mlx_repo.format(bits=4) }}) and
   [{{ mlx_repo.format(bits=8) }}](https://huggingface.co/{{ mlx_repo.format(bits=8) }}), with the code on their cards.
-{% if nvfp4_repo %}- **vLLM** {{ vllm }} and **SGLang** {{ sglang }} serve this repo on `POST /v1/systemone`. On NVIDIA Blackwell GPUs,
+{% if nvfp4_repo %}- vLLM {{ vllm }} and SGLang {{ sglang }} serve this repo on `POST /v1/systemone`. On NVIDIA Blackwell GPUs,
   [{{ nvfp4_repo }}](https://huggingface.co/{{ nvfp4_repo }}) is the NVFP4 export, served the same way and checked
   against this repo on its card.
 
@@ -67,7 +67,7 @@ on a held-out calibration split.
 vLLM and SGLang write the decision prompt themselves from the chat template, not from `decision_template.jinja`, so
 on about one Typed Decisions question in ten their top answer differs from this repo's own (checked on one RTX PRO
 6000).
-{% else %}- **vLLM** and **SGLang**: {{ serving_note }} On NVIDIA GPUs, use Ollama or llama.cpp.
+{% else %}- vLLM and SGLang: {{ serving_note }} On NVIDIA GPUs, use Ollama or llama.cpp.
 {% endif %}
 ## Training data
 
@@ -90,22 +90,52 @@ attention{% if "mlp" in cfg.lora_target_modules %} and MLP{% endif %} projection
 ({{ cfg.lr_scheduler_type }}), packed {{ "{:,}".format(cfg.max_length) }}-token sequences, gradient clipping at
 {{ cfg.max_grad_norm }}, on {{ gpus }} {{ gpu_type }} GPU{% if gpus > 1 %}s{% endif %}; the adapter is merged into the base weights.
 
-{% if results %}## Results
+{% if results %}{% set h = results.held_out %}## Results
 
-On the held-out test set ({{ "{:,}".format(results.held_out.rows) }} rows), the decision score is {{ results.held_out.decision_score }}, micro
-accuracy {{ results.held_out.micro_accuracy }}% and the calibration error (ECE) {{ results.held_out.ece }}. That set is in-distribution for this model.
-{% if results.held_out.get("note") %}{{ results.held_out.note }}
+On the held-out test set of {{ "{:,}".format(h.rows) }} rows, the decision score is {{ h.decision_score[1] }}, against {{ h.decision_score[0] }} for the base
+model. Micro accuracy is {{ h.micro_accuracy[1] }}%, against {{ h.micro_accuracy[0] }}%, and the calibration error (ECE) {{ h.ece[1] }}, against {{ h.ece[0] }}.
+{{ h.runs }} A paired bootstrap over the test scenarios gives a 95% interval of {{ h.gain_95[0] }} to {{ h.gain_95[1] }}
+points for the gain.
+{% if h.get("note") %}{{ h.note }}
 {% endif %}
-The public decision benchmarks below were each scored with the benchmark's own scorer, from one request per case with
-the calibrated temperatures. The place is where the score falls in the benchmark's published table on {{ results.boards_read }}.
+| Held-out rows | Count | Base model | This model |
+|---|---:|---:|---:|
+{% for f in h.families %}| {{ f.name }} | {{ f.count }} | {{ f.base }} | {{ f.ft }} |
+{% endfor %}
+The decision score is the mean of four of these figures: the tool-gating, policy-verdict and routing accuracies, and
+the severity accuracy within one level. A pair is two test rows with the same state and one decisive detail changed,
+and it counts when both rows are right. The test set comes from the training families, so it is in-distribution for
+this model; {{ "{:,}".format(h.absent_rows) }} of its rows come from tools, domains, policy rules, intents and workflows that no training row
+contains. Base-model figures are rounded up and this model's down, and the reverse for error measures.
 
-| Benchmark | Items | Score | Other metrics | Place |
-|---|---:|---|---|---|
-{% for b in results.public %}| [{{ b.name }}]({{ b.link }}) ({{ b.set }}) | {{ b["items"] }} | {{ b.score }} | {{ b.more }} | {{ b.place }} |
+The public decision benchmarks below were each scored with the benchmark's own scorer, from one request per case with
+the calibrated temperatures; the base model was scored with the same code. The place is where this model's score
+falls in the benchmark's published table on {{ results.boards_read }}.
+
+| Benchmark | Items | Base model | This model | Other metrics | Place |
+|---|---:|---:|---|---|---|
+{% for b in results.public %}| [{{ b.name }}]({{ b.link }}) ({{ b.set }}) | {{ b["items"] }} | {{ b.base }} | {{ b.score }} | {{ b.more }} | {{ b.place }} |
 {% endfor %}
 The per-item probabilities behind the first three rows are in this repo, under `eval/`, so those scores can be
 rescored.
 
+## Limits
+
+- The held-out set is in-distribution, and some public benchmarks share source datasets with the training mix: see
+  [Benchmark exposure](#benchmark-exposure).
+- Severity is the weak family: {{ h.severity_within_one }}% within one level on nine levels, where always answering the same level gets 35%.
+{% if results.general.checked and results.general.holds %}- Generation holds. On IFEval's 541 prompts, generated greedily, prompt-level strict accuracy is {{ results.general.strict[1] }}%, against
+  {{ results.general.strict[0] }}% for the base model. On 1,000 MMLU questions read from the logits, accuracy is {{ results.general.mmlu[1] }}%, against {{ results.general.mmlu[0] }}%.
+{% elif results.general.checked %}- This model follows written instructions less well than its base model when it generates text. On IFEval's 541
+  prompts, generated greedily, prompt-level strict accuracy is {{ results.general.strict[1] }}%, against {{ results.general.strict[0] }}% for the base model, and its
+  answers are shorter. On 1,000 MMLU questions read from the logits, accuracy is {{ results.general.mmlu[1] }}%, against {{ results.general.mmlu[0] }}%. Use this model
+  for decisions and the base model for chat.
+{% else %}- Generation was not checked for this model. The same recipe lowered IFEval prompt-level strict accuracy from 90.3%
+  to 71.7% on [kai-decider-30b-glimmer](https://huggingface.co/kroonen-ai/kai-decider-30b-glimmer) and left
+  [kai-decider-31b-gemma4](https://huggingface.co/kroonen-ai/kai-decider-31b-gemma4) within 0.5 points. Use this model for decisions and the base model
+  for chat.
+{% endif %}{% for l in results.get("limits", []) %}- {{ l }}
+{% endfor %}
 {% endif %}## Benchmark exposure
 
 {{ d.benchmark_exposure }}

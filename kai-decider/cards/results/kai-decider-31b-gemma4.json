@@ -1,13 +1,112 @@
 {
- "_about": "Generated from the saved eval results of gemma4-s0 (held-out: v1-gemma4-s0.json; System One: so-<bench>-gemma4-s0.json, rescored with each benchmark's own scorer in rescored/gemma4-s0.json). Places are where each score falls in the benchmark's published table, read on the date below.",
+ "_about": "Held-out block: from the eval command's outputs for the base model and the fine-tune (seeds 0, 1 and 2), scored in the public Halo image (halo:blackwell-1.3.0, one RTX PRO 6000); the interval and the absent-slice row are the output of kai_decider.eval.slices on those files. Public benchmarks: System One results (so-<bench>-<label>.json), rescored with each benchmark's own scorer; `base` is the base model's score from the same harness. Places are where each score falls in the benchmark's published table, read on the date below. Base figures are rounded up and the fine-tune's down (the reverse for error measures).",
  "boards_read": "2026-12-06",
  "held_out": {
   "rows": 6726,
-  "decision_score": 84.01,
-  "micro_accuracy": 88.2,
-  "ece": 0.0106,
-  "note": "The eval command run again in the public Halo image (halo:hopper-1.3.0, one H200) gives 84.17, 88.27% and 0.0091: 50 of the test rows sit on a near-tie in the bf16 logits and flip between that image and ours, so each figure above is the less favourable of the two runs."
+  "decision_score": [
+   "78.82",
+   "84.04"
+  ],
+  "micro_accuracy": [
+   "83.6",
+   "88.3"
+  ],
+  "ece": [
+   "0.0529",
+   "0.0090"
+  ],
+  "runs": "Each figure is the mean of three runs of the eval command, at seeds 0, 1 and 2, in the public Halo image (halo:blackwell-1.3.0, one RTX PRO 6000), for the base model and for this one.",
+  "gain_95": [
+   "3.9",
+   "6.4"
+  ],
+  "families": [
+   {
+    "name": "Tool gating, accuracy %",
+    "count": "1,501",
+    "base": "93.8",
+    "ft": "99.8"
+   },
+   {
+    "name": "Tool-gating pairs, both rows right %",
+    "count": "638 pairs",
+    "base": "87.1",
+    "ft": "99.6"
+   },
+   {
+    "name": "Policy verdict, accuracy %",
+    "count": "1,500",
+    "base": "88.3",
+    "ft": "95.1"
+   },
+   {
+    "name": "Policy-swap pairs, both rows right %",
+    "count": "359 pairs",
+    "base": "77.9",
+    "ft": "95.9"
+   },
+   {
+    "name": "Routing, accuracy %",
+    "count": "1,506",
+    "base": "94.6",
+    "ft": "96.7"
+   },
+   {
+    "name": "Routing pairs, both rows right %",
+    "count": "164 pairs",
+    "base": "75.0",
+    "ft": "84.5"
+   },
+   {
+    "name": "Policy severity, within one level %",
+    "count": "600",
+    "base": "38.7",
+    "ft": "44.5"
+   },
+   {
+    "name": "Policy severity, exact level %",
+    "count": "600",
+    "base": "17.0",
+    "ft": "20.6"
+   },
+   {
+    "name": "Typed decisions, teacher-written, accuracy %",
+    "count": "1,018",
+    "base": "93.0",
+    "ft": "97.6"
+   },
+   {
+    "name": "Typed decisions from public datasets, accuracy %",
+    "count": "601",
+    "base": "69.4",
+    "ft": "73.9"
+   },
+   {
+    "name": "Rows from tools, domains, policy rules, intents and workflows absent from training, accuracy %",
+    "count": "2,997",
+    "base": "95.8",
+    "ft": "99.3"
+   }
+  ],
+  "absent_rows": 2997,
+  "severity_within_one": "44.5"
  },
+ "general": {
+  "checked": true,
+  "mmlu": [
+   "84.7",
+   "86.2"
+  ],
+  "strict": [
+   "91.4",
+   "90.9"
+  ],
+  "holds": true
+ },
+ "limits": [
+  "On Typed Decisions this model is below its base model: accuracy 0.732 against 0.742, and KL from the gold distributions 0.53 against 0.32.",
+  "On the public benchmarks above it is behind the strongest published decision models."
+ ],
  "public": [
   {
    "name": "Typed Decisions",
@@ -17,7 +116,8 @@
    "score": "accuracy 0.732",
    "more": "KL 0.522 · Brier 0.155 · ECE 0.063",
    "place": "18 of 48",
-   "predictions": "eval/typed-decisions/predictions.jsonl"
+   "predictions": "eval/typed-decisions/predictions.jsonl",
+   "base": "0.742"
   },
   {
    "name": "OpenDecisions",
@@ -27,7 +127,8 @@
    "score": "Capability 82.5",
    "more": "Intelligence 77.0 · Calibration 88.1 · TVD 0.216",
    "place": "7 of 26",
-   "predictions": "eval/opendecisions/predictions.jsonl"
+   "predictions": "eval/opendecisions/predictions.jsonl",
+   "base": "75.1"
   },
   {
    "name": "DecisionPivot",
@@ -37,7 +138,8 @@
    "score": "pair accuracy 47.2",
    "more": "accuracy 72.5 · level-3 pair 29.1 · auto at 5% 37.1 · calibration error 8.7",
    "place": "8 of 28",
-   "predictions": "eval/decisionpivot/"
+   "predictions": "eval/decisionpivot/",
+   "base": "28.6"
   },
   {
    "name": "JevBench",
@@ -47,7 +149,8 @@
    "score": "accuracy 89.2%",
    "more": "KL 0.281 · Brier 0.147 · ECE 0.039",
    "place": "none: its board ranks a sealed test set",
-   "predictions": null
+   "predictions": null,
+   "base": "86.2%"
   },
   {
    "name": "BEV",
@@ -57,7 +160,8 @@
    "score": "accuracy 76.3%",
    "more": "KL 0.589 · Brier 0.321 · ECE 0.043",
    "place": "no public board",
-   "predictions": null
+   "predictions": null,
+   "base": "73.8%"
   },
   {
    "name": "Decision Index",
@@ -67,7 +171,8 @@
    "score": "public index 59.70",
    "more": "raw 69.58 · per request on one RTX PRO 6000: median 96 ms, mean 323 ms, p80 352 ms",
    "place": "submitted for review ([#599](https://github.com/apolinario/decision-index/pull/599)); results in [kai-decider-decision-index](https://huggingface.co/datasets/kroonen-ai/kai-decider-decision-index/tree/main/runs/kai-decider-31b-gemma4-Q8_0)",
-   "predictions": null
+   "predictions": null,
+   "base": "not run"
   }
  ],
  "mlx_checks": {
