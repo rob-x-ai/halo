@@ -74,7 +74,7 @@ The held-out set is in-distribution for the fine-tuned model. On Typed Decisions
 model (accuracy 0.732 against 0.742, KL 0.522 against 0.325). On the five public benchmarks it is ahead of our ft-meta
 print but behind the strongest published decision models of its size. transformers 5.26 maps the `gemma4` model type to a
 decision head the checkpoint does not ship, so `pipeline("decision")` needs the model loaded first (the model card
-shows how).
+shows how). In generation, IFEval prompt-level strict accuracy goes from 91.4% to 90.9%.
 
 ## Acknowledgment
 
