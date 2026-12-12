@@ -68,7 +68,9 @@ The training data recasts the annotations of these public datasets: [tasksource/
 
 The held-out set is in-distribution for the fine-tuned model. On Typed Decisions the fine-tune's KL from the gold
 distributions is above the base model's (0.3792 against 0.3484), while its accuracy is higher. On the five public
-benchmarks it is behind the strongest published decision models of its size.
+benchmarks it is behind the strongest published decision models of its size. In generation the fine-tune follows
+written instructions less well than the base model: IFEval prompt-level strict accuracy falls from 90.3% to 71.7%, so
+the base model is the one to use for chat.
 
 ## Acknowledgment
 
