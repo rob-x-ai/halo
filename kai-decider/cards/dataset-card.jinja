@@ -127,6 +127,10 @@ and its options, one of which is right. Each label comes from the source's gold 
 (`label_method`). The teacher, Muse Spark Open (`{{ teacher }}`, through the Baseten Model API), writes the text of the
 synthetic rows and filters them for validity, but it does not choose any label.
 
+Writeup: [KAI Decider](https://huggingface.co/spaces/kroonen-ai/kai-decider-writeup), with one writeup per entry: [Glimmer](https://huggingface.co/spaces/kroonen-ai/kai-decider-writeup-glimmer), [Gemma4](https://huggingface.co/spaces/kroonen-ai/kai-decider-writeup-gemma4),
+[Inkling 2 Mini](https://huggingface.co/spaces/kroonen-ai/kai-decider-writeup-inkling2-mini) and [Qwen3.8](https://huggingface.co/spaces/kroonen-ai/kai-decider-writeup-qwen3.8). Code: the folder
+[`kai-decider/kai_decider/data`](https://github.com/rob-x-ai/halo/tree/work/kai-decider/kai_decider/data) of github.com/rob-x-ai/halo.
+
 {% for pr in prints %}[{{ pr.repo }}](https://huggingface.co/{{ pr.repo }}) is the {{ pr.name }} print, trained on
 `export/{{ pr.name }}/train.jsonl`.
 {% endfor %}
