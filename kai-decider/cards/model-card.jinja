@@ -25,7 +25,10 @@ tags:
 `score`), and returns a probability for every option of every question, read from the model's next-token
 distribution over the option labels: it writes no text. It is [{{ base }}](https://huggingface.co/{{ base }}) at
 revision `{{ revision[:7] }}`, fine-tuned with LoRA through [Halo](https://github.com/whitecircle/halo) and merged.
-
+{% if results and results.get("writeup") %}
+Writeup: [{{ results.writeup.title }}]({{ results.writeup.url }}). Code: the folder `kai-decider/` on the
+[`{{ results.writeup.branch }}` branch of github.com/rob-x-ai/halo](https://github.com/rob-x-ai/halo/tree/{{ results.writeup.branch }}/kai-decider).
+{% endif %}
 ## Use
 
 transformers 5.26 or later reads this repo's `decision.json` and `decision_template.jinja`:
